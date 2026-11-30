@@ -41,6 +41,16 @@ if (PHP_VERSION_ID < 70000) {
     require_once dirname(__FILE__) . '/autoload-php7.php';
 }
 
+/*
+ * Used by ParagonIE_Sodium_Compat::CRYPTO_SIGN_MLDSA44_MESSAGEBYTES_MAX.
+ * Defined here as well as in src/Compat.php because that file is skipped when
+ * the class already exists (e.g. with opcache.preload, which does not persist
+ * constants created with define()).
+ */
+if (!defined('PARAGONIE_SODIUM_MLDSA44_MESSAGEBYTES_MAX')) {
+    define('PARAGONIE_SODIUM_MLDSA44_MESSAGEBYTES_MAX', PHP_INT_MAX - 2420);
+}
+
 /* Explicitly, always load the Compat class: */
 if (!class_exists('ParagonIE_Sodium_Compat', false)) {
     require_once dirname(__FILE__) . '/src/Compat.php';
