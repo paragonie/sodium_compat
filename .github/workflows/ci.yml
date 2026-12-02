@@ -54,3 +54,7 @@ jobs:
 
       - name: PHPUnit tests
         run: vendor/bin/phpunit
+
+      - name: Load autoload.php with opcache.preload
+        if: matrix.php-versions >= 7.4
+        run: php -d opcache.enable_cli=1 -d opcache.preload="$PWD/autoload.php" -r 'require "autoload.php"; echo "OK\n";'
