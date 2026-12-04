@@ -272,6 +272,8 @@ class ParagonIE_Sodium_Compat
      * @param int $variant
      * @return string
      * @throws SodiumException
+     *
+     * @psalm-suppress PossiblyInvalidOperand
      */
     protected static function stripBase64Ignore($encoded, $ignore, $variant)
     {
