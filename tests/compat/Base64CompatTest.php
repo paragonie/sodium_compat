@@ -33,6 +33,16 @@ class Base64CompatTest extends TestCase
         ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = $this->previousFallback;
     }
 
+    public static function variants(): array
+    {
+        return [
+            [SODIUM_BASE64_VARIANT_ORIGINAL],
+            [SODIUM_BASE64_VARIANT_URLSAFE],
+            [SODIUM_BASE64_VARIANT_ORIGINAL_NO_PADDING],
+            [SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING],
+        ];
+    }
+
     /**
      * @throws SodiumException
      */
@@ -237,6 +247,43 @@ class Base64CompatTest extends TestCase
                 }
             }
             $this->assertSame(256, $accepted);
+        }
+    }
+
+    /**
+     * @throws SodiumException
+     */
+    #[DataProvider('variants')]
+    public function testNativeIgnoreParity(int $variant): void
+    {
+        if (!extension_loaded('sodium')) {
+            $this->markTestSkipped('Native sodium is required as the compatibility oracle');
+        }
+        foreach (['', 'f', 'fo', 'foo', "\xfb\xff\xff"] as $raw) {
+            $base = sodium_bin2base64($raw, $variant);
+            for ($byte = 1; $byte < 128; ++$byte) {
+                $char = pack('C', $byte);
+                foreach ([$char, $char . " \r\n" . $char] as $ignore) {
+                    for ($pos = 0; $pos <= strlen($base); ++$pos) {
+                        $input = substr($base, 0, $pos) . $char . substr($base, $pos);
+                        $expected = null;
+                        try {
+                            $expected = sodium_base642bin($input, $variant, $ignore);
+                        } catch (SodiumException) {
+                        }
+                        $actual = null;
+                        try {
+                            $actual = ParagonIE_Sodium_Compat::base642bin($input, $variant, $ignore);
+                        } catch (SodiumException) {
+                        }
+                        $this->assertSame(
+                            $expected,
+                            $actual,
+                            'variant=' . $variant . ' byte=' . $byte . ' pos=' . $pos
+                        );
+                    }
+                }
+            }
         }
     }
 }

@@ -252,4 +252,59 @@ class Base64Test extends TestCase
         $this->expectException(SodiumException::class);
         ParagonIE_Sodium_Compat::base642bin('A', $variant);
     }
+
+    /**
+     * @throws SodiumException
+     */
+    public function testIgnoreCharacterSet(): void
+    {
+        $this->assertSame(
+            'foobar',
+            ParagonIE_Sodium_Compat::base642bin("Zm9v\nYmFy\r\n", 1, " \r\n")
+        );
+        $this->assertSame(
+            'foob',
+            ParagonIE_Sodium_Compat::base642bin("Zm\t9v:Yg", 7, ":\t")
+        );
+        $this->assertSame(
+            "\x00\x00\x00",
+            ParagonIE_Sodium_Compat::base642bin('A AAA', 1, 'A ')
+        );
+        $this->assertSame(
+            'Z0g',
+            ParagonIE_Sodium_Compat::bin2base64(
+                ParagonIE_Sodium_Compat::base642bin('Z0g', 3, '0'),
+                3
+            )
+        );
+    }
+
+    /**
+     * @throws SodiumException
+     */
+    public function testPaddingAndAlphabetPrecedence(): void
+    {
+        $this->assertSame(
+            'f',
+            ParagonIE_Sodium_Compat::base642bin('Zg= A=A', 1, ' A'),
+            'the ignore parameter should be a list of characters to ignore'
+        );
+        $this->assertSame(
+            'f',
+            ParagonIE_Sodium_Compat::base642bin('Z=g==', 3, '='),
+            'ignoring the padding character should succeed'
+        );
+        $this->assertSame(
+            '',
+            ParagonIE_Sodium_Compat::base642bin('====', 1, '='),
+            'padding only should result in empty string'
+        );
+        $rejected = false;
+        try {
+            ParagonIE_Sodium_Compat::base642bin('Zg==', 1, '=');
+        } catch (SodiumException) {
+            $rejected = true;
+        }
+        $this->assertTrue($rejected);
+    }
 }

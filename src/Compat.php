@@ -231,9 +231,8 @@ class ParagonIE_Sodium_Compat
         int $variant,
         string $ignore = ''
     ): string {
-        // Just strip before decoding
-        if (!empty($ignore)) {
-            $encoded = str_replace($ignore, '', $encoded);
+        if ($ignore !== '') {
+            $encoded = self::stripBase64Ignore($encoded, $ignore, $variant);
         }
 
         try {
@@ -255,6 +254,49 @@ class ParagonIE_Sodium_Compat
             }
             throw new SodiumException('invalid base64 string', 0, $ex);
         }
+    }
+
+    /**
+     * @throws SodiumException
+     */
+    protected static function stripBase64Ignore(
+        #[SensitiveParameter]
+        string $encoded,
+        string $ignore,
+        int $variant
+    ): string {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        $alphabet .= ($variant & 4) === 0 ? '+/' : '-_';
+        // Assemble the ignore list:
+        $ignored = [];
+        $isAlphabet = [];
+        $ignoreLen = ParagonIE_Sodium_Core_Util::strlen($ignore);
+        for ($j = 0; $j < $ignoreLen; ++$j) {
+            if ($ignore[$j] === "\x00") {
+                break;
+            }
+            $byte = unpack('C', $ignore[$j]);
+            $ignored[] = $byte[1];
+            $isAlphabet[] = -(int) (str_contains($alphabet, $ignore[$j]));
+        }
+        $ignoreLen = count($ignored);
+        $srcLen = ParagonIE_Sodium_Core_Util::strlen($encoded);
+
+        // Use the ignore list:
+        $filtered = '';
+        $padding = 0;
+        for ($i = 0; $i < $srcLen; ++$i) {
+            $byte = ParagonIE_Sodium_Core_Util::chrToInt($encoded[$i]);
+            $skip = 0;
+            for ($j = 0; $j < $ignoreLen; ++$j) {
+                //  (x - 1) >> 8 is -1 exactly when x is zero
+                $equal = (($byte ^ $ignored[$j]) - 1) >> 8;
+                $skip |= $equal & ~($isAlphabet[$j] & ~$padding);
+            }
+            $padding |= ((($byte ^ 61) - 1) >> 8) & ~$skip;
+            $filtered .= ParagonIE_Sodium_Core_Util::substr($encoded, $i, 1 + $skip);
+        }
+        return $filtered;
     }
 
     /**
