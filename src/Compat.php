@@ -1714,6 +1714,11 @@ class ParagonIE_Sodium_Compat
         if (!$dontFallback && self::usePQNative('sodium_crypto_kem_xwing_keypair')) {
             return sodium_crypto_kem_xwing_keypair();
         }
+        if (self::usePQCrypto()) {
+            /** @psalm-suppress UndefinedClass */
+            [$secretKey, $publicKey] = PQCrypto\XWing::generateKeypair();
+            return $secretKey->bytes() . $publicKey->bytes();
+        }
         return ParagonIE_Sodium_Core_XWing::seedKeypair(random_bytes(32));
     }
 
@@ -1723,6 +1728,12 @@ class ParagonIE_Sodium_Compat
     ): string {
         if (!$dontFallback && self::usePQNative('sodium_crypto_kem_xwing_seed_keypair')) {
             return sodium_crypto_kem_xwing_seed_keypair($seed);
+        }
+        if (self::usePQCrypto()) {
+            ParagonIE_Sodium_Core_PQUtil::assertLength($seed, 32);
+            /** @psalm-suppress UndefinedClass */
+            [$secretKey, $publicKey] = PQCrypto\XWing::keypairFromSeed($seed);
+            return $secretKey->bytes() . $publicKey->bytes();
         }
         return ParagonIE_Sodium_Core_XWing::seedKeypair($seed);
     }
@@ -1762,6 +1773,17 @@ class ParagonIE_Sodium_Compat
         if (!$dontFallback && self::usePQNative('sodium_crypto_kem_xwing_enc')) {
             return sodium_crypto_kem_xwing_enc($publicKey);
         }
+        if (self::usePQCrypto()) {
+            ParagonIE_Sodium_Core_PQUtil::assertLength($publicKey, 1216);
+            ParagonIE_Sodium_Core_XWing::assertNotSmallOrder(substr($publicKey, 1184, 32));
+            try {
+                /** @psalm-suppress UndefinedClass */
+                [$sharedSecret, $ciphertext] = PQCrypto\XWing\EncapsulationKey::fromBytes($publicKey)->encapsulate();
+            } catch (Exception $ex) {
+                throw new SodiumException($ex->getMessage(), 0, $ex);
+            }
+            return [$ciphertext, $sharedSecret];
+        }
         return ParagonIE_Sodium_Core_XWing::enc($publicKey, random_bytes(64));
     }
 
@@ -1783,6 +1805,13 @@ class ParagonIE_Sodium_Compat
     ): string {
         if (!$dontFallback && self::usePQNative('sodium_crypto_kem_xwing_dec')) {
             return sodium_crypto_kem_xwing_dec($ciphertext, $secretKey);
+        }
+        if (self::usePQCrypto()) {
+            ParagonIE_Sodium_Core_PQUtil::assertLength($ciphertext, 1120);
+            ParagonIE_Sodium_Core_PQUtil::assertLength($secretKey, 32);
+            ParagonIE_Sodium_Core_XWing::assertNotSmallOrder(substr($ciphertext, 1088, 32));
+            /** @psalm-suppress UndefinedClass */
+            return PQCrypto\XWing\DecapsulationKey::fromBytes($secretKey)->decapsulate($ciphertext);
         }
         return ParagonIE_Sodium_Core_XWing::dec($ciphertext, $secretKey);
     }
@@ -4194,5 +4223,16 @@ class ParagonIE_Sodium_Compat
         }
         $reflection = new ReflectionFunction($function);
         return $reflection->isInternal() && $reflection->getExtensionName() === 'sodium';
+    }
+
+    /**
+     * Only X-Wing may use ext-pqcrypto, because ext-pqcrypto and libsodium both use 32-byte seeds as X-Wing secret keys.
+     */
+    protected static function usePQCrypto(): bool
+    {
+        if (self::$disableFallbackForUnitTests || !extension_loaded('pqcrypto')) {
+            return false;
+        }
+        return class_exists('PQCrypto\\XWing', false);
     }
 }

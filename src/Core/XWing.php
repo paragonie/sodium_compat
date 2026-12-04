@@ -59,6 +59,27 @@ final class ParagonIE_Sodium_Core_XWing extends ParagonIE_Sodium_Core_PQUtil
         return self::combine($shared, $sharedX, $cipherX, $publicX);
     }
 
+    /**
+     * Rejects the small-order X25519 points, like libsodium does.
+     *
+     * @throws SodiumException
+     */
+    public static function assertNotSmallOrder(string $point): void
+    {
+        $point[31] = self::intToChr(self::chrToInt($point[31]) & 0x7f);
+        if (in_array(bin2hex($point), [
+            '0000000000000000000000000000000000000000000000000000000000000000',
+            '0100000000000000000000000000000000000000000000000000000000000000',
+            'e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800',
+            '5f9c95bca3508c24b1d0b1559c83ef5b04445cc4581c8e86d8224eddd09f1157',
+            'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+            'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f',
+            'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f'
+        ], true)) {
+            throw new SodiumException('Zero public key is not allowed');
+        }
+    }
+
     private static function combine(string $mlkem, string $x25519, string $cipherX, string $publicX): string
     {
         return ParagonIE_Sodium_Core_Keccak::sha3_256(
