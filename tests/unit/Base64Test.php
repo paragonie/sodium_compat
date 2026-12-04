@@ -147,6 +147,36 @@ class Base64Test extends TestCase
     }
 
     /**
+     * $ignore is a set of characters, not a substring.
+     *
+     * @throws SodiumException
+     */
+    public function testBase642BinIgnoreCharacterSet(): void
+    {
+        $this->assertSame(
+            'foobar',
+            ParagonIE_Sodium_Compat::base642bin("Zm9v\nYmFy\r\n", SODIUM_BASE64_VARIANT_ORIGINAL, " \r\n")
+        );
+        $this->assertSame(
+            'foob',
+            ParagonIE_Sodium_Compat::base642bin(' Zm9v Yg== ', SODIUM_BASE64_VARIANT_ORIGINAL, "\n ")
+        );
+        $this->assertSame(
+            'foob',
+            ParagonIE_Sodium_Compat::base642bin("Zm\t9v:Yg", SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING, ":\t")
+        );
+        $this->assertSame(
+            '',
+            ParagonIE_Sodium_Compat::base642bin('  ', SODIUM_BASE64_VARIANT_ORIGINAL, " \n")
+        );
+        // Characters of the alphabet are never ignored
+        $this->assertSame(
+            "\x00\x00\x00",
+            ParagonIE_Sodium_Compat::base642bin('A AAA', SODIUM_BASE64_VARIANT_ORIGINAL, 'A ')
+        );
+    }
+
+    /**
      * @throws SodiumException
      */
     public function testBin2Base64Variants(): void

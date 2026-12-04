@@ -231,9 +231,17 @@ class ParagonIE_Sodium_Compat
         int $variant,
         string $ignore = ''
     ): string {
-        // Just strip before decoding
-        if (!empty($ignore)) {
-            $encoded = str_replace($ignore, '', $encoded);
+        // Strip before decoding. Like libsodium, $ignore is a set of
+        // characters, and characters of the variant's alphabet (or padding)
+        // are never ignored.
+        if ($ignore !== '') {
+            $keep = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+                . (($variant & 4) === 0 ? '+/' : '-_')
+                . (($variant & 2) === 0 ? '=' : '');
+            $ignored = array_diff(array_unique(str_split($ignore)), str_split($keep));
+            if ($ignored !== []) {
+                $encoded = str_replace($ignored, '', $encoded);
+            }
         }
 
         try {
