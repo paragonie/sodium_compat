@@ -12,19 +12,42 @@ final class ParagonIE_Sodium_Core_MLKEM768 extends ParagonIE_Sodium_Core_PQUtil
      */
     public static function seedKeypair(#[SensitiveParameter] string $seed): string
     {
-        self::assertLength($seed, 64);
-        $key = ParagonIE_Sodium_Core_MLKem_Operations::kemKeyGen(
-            3,
-            2,
-            substr($seed, 0, 32),
-            substr($seed, 32, 32)
-        );
+        $key = self::expandSeed($seed);
         $secret = '';
         foreach ($key['s'] as $poly) {
             $secret .= ParagonIE_Sodium_Core_MLKem_Operations::polyByteEncode($poly);
         }
         $public = $key['encapsulationKeyBytes'];
-        return $secret . $public . $key['h'] . substr($seed, 32, 32) . $public;
+        return $secret . $public . $key['h'] . $key['z'] . $public;
+    }
+
+    /**
+     * Decapsulate with a seed, reusing the polynomials produced during key expansion.
+     * @throws SodiumException
+     */
+    public static function decFromSeed(
+        string $ciphertext,
+        #[SensitiveParameter] string $seed
+    ): string {
+        self::assertLength($ciphertext, 1088);
+        $key = self::expandSeed($seed);
+        return ParagonIE_Sodium_Core_MLKem_Operations::kemDecaps(
+            3, 2, 10, 4, $key['z'], $key['h'], $key, $key['s'], $ciphertext
+        );
+    }
+
+    /**
+     * @throws SodiumException
+     */
+    private static function expandSeed(#[SensitiveParameter] string $seed): array
+    {
+        self::assertLength($seed, 64);
+        return ParagonIE_Sodium_Core_MLKem_Operations::kemKeyGen(
+            3,
+            2,
+            substr($seed, 0, 32),
+            substr($seed, 32, 32)
+        );
     }
 
     /**
