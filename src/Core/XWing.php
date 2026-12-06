@@ -47,13 +47,12 @@ final class ParagonIE_Sodium_Core_XWing extends ParagonIE_Sodium_Core_PQUtil
         $expanded = ParagonIE_Sodium_Core_Keccak::shake256()
             ->absorb($secretKey)
             ->squeeze(96);
-        $mlkem = ParagonIE_Sodium_Core_MLKEM768::seedKeypair(substr($expanded, 0, 64));
         $secretX = substr($expanded, 64, 32);
         $publicX = ParagonIE_Sodium_Compat::crypto_scalarmult_base($secretX);
         $cipherX = substr($ciphertext, 1088, 32);
-        $shared = ParagonIE_Sodium_Core_MLKEM768::dec(
+        $shared = ParagonIE_Sodium_Core_MLKEM768::decFromSeed(
             substr($ciphertext, 0, 1088),
-            substr($mlkem, 0, 2400)
+            substr($expanded, 0, 64)
         );
         $sharedX = ParagonIE_Sodium_Compat::crypto_scalarmult($secretX, $cipherX);
         return self::combine($shared, $sharedX, $cipherX, $publicX);
