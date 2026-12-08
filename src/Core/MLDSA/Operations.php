@@ -336,6 +336,8 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     /**
      * FIPS 204, Algorithm 30
      *
+     * The matrix seed is public, so direct byte conversion is safe here.
+     *
      * @throws SodiumException
      */
     public static function rejNttPoly(string $seed): ParagonIE_Sodium_Core_MLDSA_Ntt
@@ -352,13 +354,11 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
                     $buf .= $ctx->squeeze(168);
                     $bufLen += 168;
                 }
-                $tmp = self::fromThreeBytes(
-                    ParagonIE_Sodium_Core_PQUtil::chrToInt($buf[$bufIdx]),
-                    ParagonIE_Sodium_Core_PQUtil::chrToInt($buf[$bufIdx + 1]),
-                    ParagonIE_Sodium_Core_PQUtil::chrToInt($buf[$bufIdx + 2])
-                );
+                $tmp = ord($buf[$bufIdx])
+                    | (ord($buf[$bufIdx + 1]) << 8)
+                    | ((ord($buf[$bufIdx + 2]) & 0x7f) << 16);
                 $bufIdx += 3;
-            } while (is_null($tmp));
+            } while ($tmp >= ParagonIE_Sodium_Core_MLDSA_Field::Q);
             $a_hat[$j] = $tmp;
         }
         return $a_hat;
