@@ -65,6 +65,7 @@
     "php-64bit": "*"
   },
   "require-dev": {
+    "c2sp/wycheproof": "dev-main",
     "phpunit/phpunit": "^7|^8|^9|^10|^11",
     "infection/infection": "^0",
     "nikic/php-fuzzer": "^0",

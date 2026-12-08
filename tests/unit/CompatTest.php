@@ -16,8 +16,19 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testIncrement(): void
     {
+        $string = "\x00";
+        ParagonIE_Sodium_Compat::increment($string);
+        $this->assertSame("\x01", $string);
+
+        $string = "\xff";
+        ParagonIE_Sodium_Compat::increment($string);
+        $this->assertSame("\x00", $string);
+
         $string = "\x00\x00\x00\x00\x00\x00\x00\x00";
 
         ParagonIE_Sodium_Compat::increment($string);
@@ -275,6 +286,9 @@ class CompatTest extends TestCase
         }
     }
 
+    /**
+     * @throws Exception
+     */
     public function testSub(): void
     {
         $a = random_bytes(32);
@@ -374,7 +388,14 @@ class CompatTest extends TestCase
     public function testIsZero(): void
     {
         $this->assertTrue(ParagonIE_Sodium_Compat::is_zero(str_repeat("\0", 32)));
-        $this->assertFalse(ParagonIE_Sodium_Compat::is_zero(random_bytes(32)));
+        $string = str_repeat("\0", 32);
+        for ($i = 0; $i < 32; ++$i) {
+            $string[$i] = "\x01";
+            $this->assertFalse(ParagonIE_Sodium_Compat::is_zero($string));
+            $string[$i] = "\x80";
+            $this->assertFalse(ParagonIE_Sodium_Compat::is_zero($string));
+            $string[$i] = "\0";
+        }
     }
 
     /**
@@ -414,6 +435,9 @@ class CompatTest extends TestCase
         $this->assertIsInt(ParagonIE_Sodium_Compat::library_version_minor());
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testGenericHash(): void
     {
         $expected = '22e1d241197a38fba37d57a7aa10d67b';
@@ -441,6 +465,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_generichash('', str_repeat('a', 65));
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDF(): void
     {
         $ikm = ParagonIE_Sodium_Compat::crypto_generichash('paragonie/sodium_compat');
@@ -459,6 +486,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(16, 1, 'testtest', 'a');
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDFLongIKM(): void
     {
         $this->expectException(SodiumException::class);
@@ -466,6 +496,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(16, 1, 'testtest', $long);
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDFShortContext(): void
     {
         $ikm = ParagonIE_Sodium_Compat::crypto_generichash('paragonie/sodium_compat');
@@ -473,6 +506,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(16, 1, 'test', $ikm);
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDFLongContext(): void
     {
         $ikm = ParagonIE_Sodium_Compat::crypto_generichash('paragonie/sodium_compat');
@@ -480,6 +516,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(16, 1, 'testtesttest', $ikm);
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDFShortOutput(): void
     {
         $ikm = ParagonIE_Sodium_Compat::crypto_generichash('paragonie/sodium_compat');
@@ -487,6 +526,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(15, 1, 'testtest', $ikm);
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDFLongOutput(): void
     {
         $ikm = ParagonIE_Sodium_Compat::crypto_generichash('paragonie/sodium_compat');
@@ -494,6 +536,9 @@ class CompatTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(65, 1, 'testtest', $ikm);
     }
 
+    /**
+     * @throws SodiumException
+     */
     public function testKDFNegativeKeyID(): void
     {
         $ikm = ParagonIE_Sodium_Compat::crypto_generichash('paragonie/sodium_compat');

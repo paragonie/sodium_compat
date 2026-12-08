@@ -16,7 +16,7 @@ class WycheproofTest extends TestCase
     public function before(): void
     {
         ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
-        $this->dir = dirname(__FILE__) . '/wycheproof/';
+        $this->dir = dirname(__DIR__, 2) . '/vendor/c2sp/wycheproof/testvectors_v1/';
     }
 
     /**
@@ -113,16 +113,17 @@ class WycheproofTest extends TestCase
                 $test = $test + $extra;
                 try {
                     $result = call_user_func_array([$this, $method], [$test]);
-                    $expected = ($test['result'] === 'valid');
+                    $expected = ($test['result'] !== 'invalid');
                     if ($result !== $expected) {
                         call_user_func_array([$this, $method], [$test, true]);
                     }
-                    $this->assertSame($result, $expected, $message);
                 } catch (Exception $ex) {
                     if ($test['result'] === 'valid') {
                         $this->fail("{$message} (" . $ex->getMessage() . ")");
                     }
+                    continue;
                 }
+                $this->assertSame($expected, $result, $message);
                 if ($progress) {
                     ++$groupId;
                 }

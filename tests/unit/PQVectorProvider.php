@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Loads pinned test data only; cryptographic operations belong in the tests
+ * Loads test data only; cryptographic operations belong in the tests
  */
 final class PQVectorProvider
 {
@@ -10,7 +10,7 @@ final class PQVectorProvider
      */
     public static function wycheproof(string $name): array
     {
-        $data = self::read(__DIR__ . '/wycheproof/' . $name . '_test.json');
+        $data = self::read(dirname(__DIR__, 2) . '/vendor/c2sp/wycheproof/testvectors_v1/' . $name . '_test.json');
         $cases = [];
         foreach ($data['testGroups'] as $group) {
             foreach ($group['tests'] as $test) {

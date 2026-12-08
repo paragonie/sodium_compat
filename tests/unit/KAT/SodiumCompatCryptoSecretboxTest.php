@@ -15,6 +15,12 @@ class SodiumCompatCryptoSecretboxTest extends KnownAnswerTestCase
             [
                 '2b7e151628aed2a6abf7158809cf4f3c2b7e151628aed2a6abf7158809cf4f3c', // key
                 '000102030405060708090a0b0c0d0e0f1011121314151617', // nonce
+                '', // message
+                'ac7c547d04d3523f2023324b448425e9', // ciphertext
+            ],
+            [
+                '2b7e151628aed2a6abf7158809cf4f3c2b7e151628aed2a6abf7158809cf4f3c', // key
+                '000102030405060708090a0b0c0d0e0f1011121314151617', // nonce
                 'This is a test message.', // message
                 '712eeb3d6945a0017e917869cce5d2e7b4b8a108d4b18a0b8fd7afee6c910f47acbadec0db1d1b', // ciphertext
             ],

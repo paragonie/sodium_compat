@@ -40,6 +40,12 @@ jobs:
       - name: Install Composer dependencies
         uses: ramsey/composer-install@a8d0d959dab41457692a5e2041bd9b757a119e3f # v3
 
+      # Start PHPUnit without loading the project's Composer autoload.files first.
+      - name: Install standalone PHPUnit for Infection
+        run: |
+          curl --fail --location --output vendor/bin/phpunit.phar https://phar.phpunit.de/phpunit-11.5.57.phar
+          echo 'c704fdd37c6c6ab7adb386f31b4e186cd51156801fa9028b5ea8099a2cd7f106  vendor/bin/phpunit.phar' | sha256sum --check
+
       - name: Make Pedantic
         run: echo 'define("DO_PEDANTIC_TEST", true);' >> autoload-phpunit.php
 
