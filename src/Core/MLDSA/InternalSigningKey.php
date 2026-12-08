@@ -32,51 +32,6 @@ final class ParagonIE_Sodium_Core_MLDSA_InternalSigningKey
     ) {}
 
     /**
-     * FIPS 204, Algorithm 6
-     * @throws SodiumException
-     */
-    public static function keyGenInternal(
-        ParagonIE_Sodium_Core_MLDSA_Params $params,
-        string $seed
-    ): ParagonIE_Sodium_Core_MLDSA_InternalSigningKey {
-        $s = ParagonIE_Sodium_Core_MLDSA_Operations::H(
-            $seed . pack('C', $params->k()) . pack('C', $params->l()),
-            128
-        );
-        $rho = substr($s, 0, 32);
-        $rhoPrime = substr($s, 32, 64);
-        $K = substr($s, 96, 32);
-
-        $A_hat = ParagonIE_Sodium_Core_MLDSA_Operations::expandA($params, $rho);
-        [$s1, $s2] = ParagonIE_Sodium_Core_MLDSA_Operations::expandS($params, $rhoPrime);
-        $s1hat = ParagonIE_Sodium_Core_MLDSA_Operations::nttVec($s1);
-        $s2hat = ParagonIE_Sodium_Core_MLDSA_Operations::nttVec($s2);
-        $tmp = ParagonIE_Sodium_Core_MLDSA_Operations::invNttVec(
-            ParagonIE_Sodium_Core_MLDSA_Operations::matrixVectorNtt($params, $A_hat, $s1hat)
-        );
-        [$t1, $t0] = ParagonIE_Sodium_Core_MLDSA_Operations::power2roundVec(
-            ParagonIE_Sodium_Core_MLDSA_Operations::addVector($tmp, $s2)
-        );
-        $pk = ParagonIE_Sodium_Core_MLDSA_Operations::pkEncode($params, $rho, $t1);
-        $tr = ParagonIE_Sodium_Core_MLDSA_Operations::H($pk, 64);
-        $vk = new ParagonIE_Sodium_Core_MLDSA_InternalVerificationKey($params, $rho, $t1);
-        $t0hat = ParagonIE_Sodium_Core_MLDSA_Operations::nttVec(
-            ParagonIE_Sodium_Core_MLDSA_Operations::ringVectorFromSymmetric($t0)
-        );
-        return new ParagonIE_Sodium_Core_MLDSA_InternalSigningKey(
-            $params,
-            $rho,
-            $K,
-            $tr,
-            $s1hat,
-            $s2hat,
-            $t0hat,
-            $vk,
-            $A_hat
-        );
-    }
-
-    /**
      * FIPS 204, Algorithm 7
      *
      * @throws SodiumException

@@ -4,18 +4,43 @@
 final class ParagonIE_Sodium_Core_MLDSA44 extends ParagonIE_Sodium_Core_PQUtil
 {
     /**
+     * FIPS 204, Algorithm 6
+     *
      * @throws SodiumException
      */
     public static function seedKeypair(#[SensitiveParameter] string $seed): string
     {
         self::assertLength($seed, 32);
         $params = new ParagonIE_Sodium_Core_MLDSA_Params();
-        $key = ParagonIE_Sodium_Core_MLDSA_InternalSigningKey::keyGenInternal($params, $seed);
-        $secret = $key->rho . $key->K . $key->tr;
-        foreach ([$key->s1hat, $key->s2hat, $key->t0hat] as $i => $vector) {
-            foreach (ParagonIE_Sodium_Core_MLDSA_Operations::invNttVec($vector) as $poly) {
+        $s = ParagonIE_Sodium_Core_MLDSA_Operations::H(
+            $seed . pack('C', $params->k()) . pack('C', $params->l()),
+            128
+        );
+        $rho = substr($s, 0, 32);
+        $rhoPrime = substr($s, 32, 64);
+        $K = substr($s, 96, 32);
+
+        $A_hat = ParagonIE_Sodium_Core_MLDSA_Operations::expandA($params, $rho);
+        [$s1, $s2] = ParagonIE_Sodium_Core_MLDSA_Operations::expandS($params, $rhoPrime);
+        $s1hat = ParagonIE_Sodium_Core_MLDSA_Operations::nttVec($s1);
+        $tmp = ParagonIE_Sodium_Core_MLDSA_Operations::invNttVec(
+            ParagonIE_Sodium_Core_MLDSA_Operations::matrixVectorNtt($params, $A_hat, $s1hat)
+        );
+        unset($A_hat, $s1hat);
+        [$t1, $t0] = ParagonIE_Sodium_Core_MLDSA_Operations::power2roundVec(
+            ParagonIE_Sodium_Core_MLDSA_Operations::addVector($tmp, $s2)
+        );
+        unset($tmp);
+        $pk = ParagonIE_Sodium_Core_MLDSA_Operations::pkEncode($params, $rho, $t1);
+        $tr = ParagonIE_Sodium_Core_MLDSA_Operations::H($pk, 64);
+
+        // Convert s1 and s2 from field elements to signed coefficients before packing.
+        // Power2Round already returns signed t0 coefficients.
+        $secret = $rho . $K . $tr;
+        foreach ([$s1, $s2, $t0] as $i => $vector) {
+            foreach ($vector as $poly) {
                 if ($i === 2) {
-                    $packed = ParagonIE_Sodium_Core_MLDSA_Operations::bitPack($poly->symmetric(), 12);
+                    $packed = ParagonIE_Sodium_Core_MLDSA_Operations::bitPack($poly, 12);
                 } else {
                     $symmetric = $poly->symmetric();
                     $encoded = new ParagonIE_Sodium_Core_MLDSA_Ring();
@@ -27,7 +52,7 @@ final class ParagonIE_Sodium_Core_MLDSA44 extends ParagonIE_Sodium_Core_PQUtil
                 $secret .= self::intArrayToString($packed);
             }
         }
-        return $secret . $key->vk->bytes();
+        return $secret . $pk;
     }
 
     /**
