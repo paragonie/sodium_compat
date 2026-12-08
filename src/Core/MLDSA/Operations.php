@@ -85,20 +85,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function simpleBitPack(ParagonIE_Sodium_Core_MLDSA_Ring $w, int $k): array
     {
-        $coeffs = $w->toArray();
-        $n = 256;
-        $numBytes = ($n * $k + 7) >> 3;
-        $z = array_fill(0, $numBytes, 0);
-        $bitPos = 0;
-        for ($i = 0; $i < $n; ++$i) {
-            $v = $coeffs[$i];
-            for ($j = 0; $j < $k; ++$j) {
-                $z[$bitPos >> 3] |= ($v & 1) << ($bitPos & 7);
-                $v >>= 1;
-                $bitPos++;
-            }
-        }
-        return $z;
+        return self::packCoefficients($w, $k, 0, 1);
     }
 
     /**
@@ -106,35 +93,61 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function bitPack(ParagonIE_Sodium_Core_MLDSA_Ring $w, int $k): array
     {
-        $coeffs = $w->toArray();
-        $n = 256;
-        $bitsPerCoeff = $k + 1;
-        $numBytes = ($n * $bitsPerCoeff + 7) >> 3;
-        $z = array_fill(0, $numBytes, 0);
-        $base = 1 << $k;
-        $bitPos = 0;
-        for ($i = 0; $i < $n; ++$i) {
-            $v = $base - $coeffs[$i];
-            for ($j = 0; $j < $bitsPerCoeff; ++$j) {
-                $z[$bitPos >> 3] |= ($v & 1) << ($bitPos & 7);
-                $v >>= 1;
-                $bitPos++;
-            }
-        }
-        return $z;
+        return self::packCoefficients($w, $k + 1, 1 << $k, -1);
     }
 
-    protected static function bitUnpackInternal(array $z, int $k): ParagonIE_Sodium_Core_MLDSA_Ring
-    {
-        $coeffs = [];
-        $bitPos = 0;
+    /**
+     * @return list<int>
+     */
+    private static function packCoefficients(
+        ParagonIE_Sodium_Core_MLDSA_Ring $w,
+        int $width,
+        int $base,
+        int $sign
+    ): array {
+        $coeffs = $w->toArray();
+        $bytes = array_fill(0, 32 * $width, 0);
+        $mask = (1 << $width) - 1;
+        $buffer = 0;
+        $bits = 0;
+        $offset = 0;
+        // ML-DSA-44 coefficients use at most 18 bits, with up to 7 pending bits.
+        // The least significant bits are emitted first.
         for ($i = 0; $i < 256; ++$i) {
-            $v = 0;
-            for ($j = 0; $j < $k; ++$j) {
-                $v |= (($z[$bitPos >> 3] >> ($bitPos & 7)) & 1) << $j;
-                $bitPos++;
+            $value = ($base + $sign * $coeffs[$i]) & $mask;
+            $buffer |= $value << $bits;
+            $bits += $width;
+            while ($bits >= 8) {
+                $bytes[$offset++] = $buffer & 0xff;
+                $buffer >>= 8;
+                $bits -= 8;
             }
-            $coeffs[$i] = $v;
+        }
+        return $bytes;
+    }
+
+    /**
+     * @param int[] $bytes
+     */
+    private static function unpackCoefficients(
+        array $bytes,
+        int $width,
+        int $base,
+        int $sign
+    ): ParagonIE_Sodium_Core_MLDSA_Ring {
+        $coeffs = [];
+        $mask = (1 << $width) - 1;
+        $buffer = 0;
+        $bits = 0;
+        $offset = 0;
+        for ($i = 0; $i < 256; ++$i) {
+            while ($bits < $width) {
+                $buffer |= ($bytes[$offset++] & 0xff) << $bits;
+                $bits += 8;
+            }
+            $coeffs[$i] = $base + $sign * ($buffer & $mask);
+            $buffer >>= $width;
+            $bits -= $width;
         }
         return new ParagonIE_Sodium_Core_MLDSA_Ring(...$coeffs);
     }
@@ -144,7 +157,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function simpleBitUnpack(array $b, int $k): ParagonIE_Sodium_Core_MLDSA_Ring
     {
-        return self::bitUnpackInternal($b, $k);
+        return self::unpackCoefficients($b, $k, 0, 1);
     }
 
     /**
@@ -152,13 +165,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function bitUnpack(array $v, int $k): ParagonIE_Sodium_Core_MLDSA_Ring
     {
-        $wa = self::bitUnpackInternal($v, $k + 1)->toArray();
-        $za = [];
-        $base = 1 << $k;
-        for ($i = 0; $i < 256; ++$i) {
-            $za[$i] = $base - $wa[$i];
-        }
-        return new ParagonIE_Sodium_Core_MLDSA_Ring(...$za);
+        return self::unpackCoefficients($v, $k + 1, 1 << $k, -1);
     }
 
     /**
