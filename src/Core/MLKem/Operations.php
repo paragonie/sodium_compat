@@ -864,17 +864,19 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
     public static function ntt(ParagonIE_Sodium_Core_MLKem_RingElement $f): ParagonIE_Sodium_Core_MLKem_NttElement
     {
         $c = $f->toArray();
+        $modulus = ParagonIE_Sodium_Core_MLKem_FieldElement::Q;
         $k = 1;
         for ($len = 128; $len >= 2; $len >>= 1) {
-            for ($start = 0; $start < 256; $start += 2 * $len) {
+            for ($start = 0; $start < 256; $start += $len << 1) {
                 $zeta = self::ZETAS[$k++];
-                for ($j = 0; $j < $len; $j++) {
-                    $p = $start + $j;
-                    $q = $start + $len + $j;
+                for ($p = $start, $end = $start + $len; $p < $end; ++$p) {
+                    $q = $p + $len;
                     $a = $c[$p];
                     $t = ParagonIE_Sodium_Core_MLKem_FieldElement::mul($zeta, $c[$q]);
-                    $c[$p] = ParagonIE_Sodium_Core_MLKem_FieldElement::add($a, $t);
-                    $c[$q] = ParagonIE_Sodium_Core_MLKem_FieldElement::sub($a, $t);
+                    $sum = $a + $t - $modulus;
+                    $diff = $a - $t;
+                    $c[$p] = $sum + (($sum >> 63) & $modulus);
+                    $c[$q] = $diff + (($diff >> 63) & $modulus);
                 }
             }
         }
@@ -887,16 +889,17 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
     public static function inverseNTT(ParagonIE_Sodium_Core_MLKem_NttElement $f): ParagonIE_Sodium_Core_MLKem_RingElement
     {
         $c = $f->toArray();
+        $modulus = ParagonIE_Sodium_Core_MLKem_FieldElement::Q;
         $k = 127;
         for ($len = 2; $len <= 128; $len <<= 1) {
-            for ($start = 0; $start < 256; $start += 2 * $len) {
+            for ($start = 0; $start < 256; $start += $len << 1) {
                 /** @var int<0, 127> $k */
                 $zeta = self::ZETAS[$k--];
-                for ($j = 0; $j < $len; $j++) {
-                    $p = $start + $j;
-                    $q = $start + $len + $j;
+                for ($p = $start, $end = $start + $len; $p < $end; ++$p) {
+                    $q = $p + $len;
                     $t = $c[$p];
-                    $c[$p] = ParagonIE_Sodium_Core_MLKem_FieldElement::add($t, $c[$q]);
+                    $sum = $t + $c[$q] - $modulus;
+                    $c[$p] = $sum + (($sum >> 63) & $modulus);
                     $c[$q] = ParagonIE_Sodium_Core_MLKem_FieldElement::mulSub($zeta, $c[$q], $t);
                 }
             }
@@ -909,11 +912,13 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
 
     /**
      * FIPS 203, Algorithm 7
+     *
+     * The matrix seed rho is public, so direct byte conversion is safe here.
      */
     public static function sampleNTT(string $rho, int $ii, int $jj): ParagonIE_Sodium_Core_MLKem_NttElement
     {
         $xof = ParagonIE_Sodium_Core_Keccak::shake128();
-        $xof->absorb($rho . self::intToChr($ii) . self::intToChr($jj));
+        $xof->absorb($rho . pack('CC', $ii, $jj));
         $buf = $xof->squeeze(504);
         $bufLen = 504;
         $bufIdx = 0;
@@ -925,12 +930,10 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
                 $buf .= $xof->squeeze(168);
                 $bufLen += 168;
             }
-            $b0 = self::chrToInt($buf[$bufIdx]);
-            $b1 = self::chrToInt($buf[$bufIdx + 1]);
-            $b2 = self::chrToInt($buf[$bufIdx + 2]);
+            $middle = ord($buf[$bufIdx + 1]);
+            $d1 = ord($buf[$bufIdx]) | (($middle & 0x0F) << 8);
+            $d2 = ($middle >> 4) | (ord($buf[$bufIdx + 2]) << 4);
             $bufIdx += 3;
-            $d1 = ($b0 | ($b1 << 8)) & 0xFFF;
-            $d2 = (($b1 | ($b2 << 8)) >> 4) & 0xFFF;
 
             if ($d1 < ParagonIE_Sodium_Core_MLKem_FieldElement::Q) {
                 $a[$j++] = $d1;
