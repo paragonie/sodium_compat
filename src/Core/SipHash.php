@@ -21,63 +21,44 @@ class ParagonIE_Sodium_Core_SipHash extends ParagonIE_Sodium_Core_Util
      */
     public static function sipRound(array $v): array
     {
-        # v0 += v1;
-        list($v[0], $v[1]) = self::add(
-            [$v[0], $v[1]],
-            [$v[2], $v[3]]
-        );
+        // Add the low halves first, then carry into the high halves.
+        $low = $v[1] + $v[3];
+        $v[0] = ($v[0] + $v[2] + ($low >> 32)) & 0xffffffff;
+        $v[1] = $low & 0xffffffff;
+        $hi = $v[2] & 0xffffffff;
+        $low = $v[3] & 0xffffffff;
+        $v[2] = ((($hi << 13) | ($low >> 19)) & 0xffffffff) ^ $v[0];
+        $v[3] = ((($low << 13) | ($hi >> 19)) & 0xffffffff) ^ $v[1];
+        $hi = $v[0];
+        $v[0] = $v[1];
+        $v[1] = $hi;
 
-        #  v1=ROTL(v1,13);
-        list($v[2], $v[3]) = self::rotl_64($v[2], $v[3], 13);
+        $low = $v[5] + $v[7];
+        $v[4] = ($v[4] + $v[6] + ($low >> 32)) & 0xffffffff;
+        $v[5] = $low & 0xffffffff;
+        $hi = $v[6] & 0xffffffff;
+        $low = $v[7] & 0xffffffff;
+        $v[6] = ((($hi << 16) | ($low >> 16)) & 0xffffffff) ^ $v[4];
+        $v[7] = ((($low << 16) | ($hi >> 16)) & 0xffffffff) ^ $v[5];
 
-        #  v1 ^= v0;
-        $v[2] = $v[2] ^ $v[0];
-        $v[3] = $v[3] ^ $v[1];
+        $low = $v[1] + $v[7];
+        $v[0] = ($v[0] + $v[6] + ($low >> 32)) & 0xffffffff;
+        $v[1] = $low & 0xffffffff;
+        $hi = $v[6] & 0xffffffff;
+        $low = $v[7] & 0xffffffff;
+        $v[6] = ((($hi << 21) | ($low >> 11)) & 0xffffffff) ^ $v[0];
+        $v[7] = ((($low << 21) | ($hi >> 11)) & 0xffffffff) ^ $v[1];
 
-        #  v0=ROTL(v0,32);
-        list($v[0], $v[1]) = self::rotl_64($v[0], $v[1], 32);
-
-        # v2 += v3;
-        list($v[4], $v[5]) = self::add(
-            [$v[4], $v[5]],
-            [$v[6], $v[7]]
-        );
-
-        # v3=ROTL(v3,16);
-        list($v[6], $v[7]) = self::rotl_64($v[6], $v[7], 16);
-
-        #  v3 ^= v2;
-        $v[6] = $v[6] ^ $v[4];
-        $v[7] = $v[7] ^ $v[5];
-
-        # v0 += v3;
-        list($v[0], $v[1]) = self::add(
-            [$v[0], $v[1]],
-            [$v[6], $v[7]]
-        );
-
-        # v3=ROTL(v3,21);
-        list($v[6], $v[7]) = self::rotl_64($v[6], $v[7], 21);
-
-        # v3 ^= v0;
-        $v[6] = $v[6] ^ $v[0];
-        $v[7] = $v[7] ^ $v[1];
-
-        # v2 += v1;
-        list($v[4], $v[5]) = self::add(
-            [$v[4], $v[5]],
-            [$v[2], $v[3]]
-        );
-
-        # v1=ROTL(v1,17);
-        list($v[2], $v[3]) = self::rotl_64($v[2], $v[3], 17);
-
-        #  v1 ^= v2;;
-        $v[2] = $v[2] ^ $v[4];
-        $v[3] = $v[3] ^ $v[5];
-
-        # v2=ROTL(v2,32)
-        list($v[4], $v[5]) = self::rotl_64($v[4], $v[5], 32);
+        $low = $v[5] + $v[3];
+        $v[4] = ($v[4] + $v[2] + ($low >> 32)) & 0xffffffff;
+        $v[5] = $low & 0xffffffff;
+        $hi = $v[2] & 0xffffffff;
+        $low = $v[3] & 0xffffffff;
+        $v[2] = ((($hi << 17) | ($low >> 15)) & 0xffffffff) ^ $v[4];
+        $v[3] = ((($low << 17) | ($hi >> 15)) & 0xffffffff) ^ $v[5];
+        $hi = $v[4];
+        $v[4] = $v[5];
+        $v[5] = $hi;
 
         return $v;
     }
@@ -202,13 +183,6 @@ class ParagonIE_Sodium_Core_SipHash extends ParagonIE_Sodium_Core_Util
         // k0 => $k[0], $k[1]
         // k1 => $k[2], $k[3]
 
-        # b = ( ( u64 )inlen ) << 56;
-        $b = [
-            $inlen << 24,
-            0
-        ];
-        // See docblock for why the 0th index gets the higher bits.
-
         # v3 ^= k1;
         $v[6] ^= $k[2];
         $v[7] ^= $k[3];
@@ -222,66 +196,25 @@ class ParagonIE_Sodium_Core_SipHash extends ParagonIE_Sodium_Core_Util
         $v[0] ^= $k[0];
         $v[1] ^= $k[1];
 
-        $left = $inlen;
-        # for ( ; in != end; in += 8 )
-        while ($left >= 8) {
-            # m = LOAD64_LE( in );
-            $m = [
-                self::load_4(self::substr($in, 4, 4)),
-                self::load_4(self::substr($in, 0, 4))
-            ];
-
-            # v3 ^= m;
-            $v[6] ^= $m[0];
-            $v[7] ^= $m[1];
-
-            # SIPROUND;
-            # SIPROUND;
-            $v = self::sipRound($v);
-            $v = self::sipRound($v);
-
-            # v0 ^= m;
-            $v[0] ^= $m[0];
-            $v[1] ^= $m[1];
-
-            $in = self::substr($in, 8);
-            $left -= 8;
+        $offset = 0;
+        for (; $offset + 8 <= $inlen; $offset += 8) {
+            /** @var array<int, int> $words */
+            $words = unpack('V2', $in, $offset);
+            $v[6] ^= $words[2];
+            $v[7] ^= $words[1];
+            $v = self::sipRound(self::sipRound($v));
+            $v[0] ^= $words[2];
+            $v[1] ^= $words[1];
         }
 
-        # switch( left )
-        #  {
-        #     case 7: b |= ( ( u64 )in[ 6] )  << 48;
-        #     case 6: b |= ( ( u64 )in[ 5] )  << 40;
-        #     case 5: b |= ( ( u64 )in[ 4] )  << 32;
-        #     case 4: b |= ( ( u64 )in[ 3] )  << 24;
-        #     case 3: b |= ( ( u64 )in[ 2] )  << 16;
-        #     case 2: b |= ( ( u64 )in[ 1] )  <<  8;
-        #     case 1: b |= ( ( u64 )in[ 0] ); break;
-        #     case 0: break;
-        # }
-        switch ($left) {
-            case 7:
-                $b[0] |= self::chrToInt($in[6]) << 16;
-            case 6:
-                $b[0] |= self::chrToInt($in[5]) << 8;
-            case 5:
-                $b[0] |= self::chrToInt($in[4]);
-            case 4:
-                $b[1] |= self::chrToInt($in[3]) << 24;
-            case 3:
-                $b[1] |= self::chrToInt($in[2]) << 16;
-            case 2:
-                $b[1] |= self::chrToInt($in[1]) << 8;
-            case 1:
-                $b[1] |= self::chrToInt($in[0]);
-            case 0:
-                break;
-        }
-        // See docblock for why the 0th index gets the higher bits.
+        /** @var array<int, int> $tail */
+        $tail = unpack('V2', str_pad(self::substr($in, $offset), 8, "\0"));
+        $tailHigh = $tail[2] | (($inlen & 0xff) << 24);
+        $tailLow = $tail[1];
 
         # v3 ^= b;
-        $v[6] ^= $b[0];
-        $v[7] ^= $b[1];
+        $v[6] ^= $tailHigh;
+        $v[7] ^= $tailLow;
 
         # SIPROUND;
         # SIPROUND;
@@ -289,8 +222,8 @@ class ParagonIE_Sodium_Core_SipHash extends ParagonIE_Sodium_Core_Util
         $v = self::sipRound($v);
 
         # v0 ^= b;
-        $v[0] ^= $b[0];
-        $v[1] ^= $b[1];
+        $v[0] ^= $tailHigh;
+        $v[1] ^= $tailLow;
 
         // Flip the lower 8 bits of v2 which is ($v[4], $v[5]) in our implementation
         # v2 ^= 0xff;
