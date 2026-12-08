@@ -234,21 +234,21 @@ class ParagonIE_Sodium_Core_AES_Block extends SplFixedArray
      */
     public function orthogonalize(): static
     {
-        return $this
-            ->swap2(0, 1)
-            ->swap2(2, 3)
-            ->swap2(4, 5)
-            ->swap2(6, 7)
-
-            ->swap4(0, 2)
-            ->swap4(1, 3)
-            ->swap4(4, 6)
-            ->swap4(5, 7)
-
-            ->swap8(0, 4)
-            ->swap8(1, 5)
-            ->swap8(2, 6)
-            ->swap8(3, 7);
+        // Exchange alternating groups of one, two, then four bits between lanes.
+        foreach ([1 => 0x55555555, 2 => 0x33333333, 4 => 0x0f0f0f0f] as $shift => $mask) {
+            for ($start = 0; $start < 8; $start += $shift << 1) {
+                $end = $start + $shift;
+                for ($i = $start; $i < $end; ++$i) {
+                    $j = $i + $shift;
+                    $a = $this->values[$i] & 0xffffffff;
+                    $b = $this->values[$j] & 0xffffffff;
+                    $exchange = (($a >> $shift) ^ $b) & $mask;
+                    $this->values[$i] = $a ^ ($exchange << $shift);
+                    $this->values[$j] = $b ^ $exchange;
+                }
+            }
+        }
+        return $this;
     }
 
     /**
