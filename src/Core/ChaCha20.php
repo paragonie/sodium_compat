@@ -118,12 +118,10 @@ class ParagonIE_Sodium_Core_ChaCha20 extends ParagonIE_Sodium_Core_Util
         $j15 = (int) $ctx[15];
 
         $c = '';
+        $offset = 0;
         for (;;) {
             if ($j12 > 0xffffffff || $j13 > 0xffffffff) {
                 throw new SodiumException('Overflow');
-            }
-            if ($bytes < 64) {
-                $message .= str_repeat("\x00", 64 - $bytes);
             }
 
             $x0 =  (int) $j0;
@@ -220,47 +218,6 @@ class ParagonIE_Sodium_Core_ChaCha20 extends ParagonIE_Sodium_Core_Util
             /** @var int $x15 */
             $x15 = ($x15 & 0xffffffff) + $j15;
 
-            /*
-            x0 = XOR(x0, LOAD32_LE(m + 0));
-            x1 = XOR(x1, LOAD32_LE(m + 4));
-            x2 = XOR(x2, LOAD32_LE(m + 8));
-            x3 = XOR(x3, LOAD32_LE(m + 12));
-            x4 = XOR(x4, LOAD32_LE(m + 16));
-            x5 = XOR(x5, LOAD32_LE(m + 20));
-            x6 = XOR(x6, LOAD32_LE(m + 24));
-            x7 = XOR(x7, LOAD32_LE(m + 28));
-            x8 = XOR(x8, LOAD32_LE(m + 32));
-            x9 = XOR(x9, LOAD32_LE(m + 36));
-            x10 = XOR(x10, LOAD32_LE(m + 40));
-            x11 = XOR(x11, LOAD32_LE(m + 44));
-            x12 = XOR(x12, LOAD32_LE(m + 48));
-            x13 = XOR(x13, LOAD32_LE(m + 52));
-            x14 = XOR(x14, LOAD32_LE(m + 56));
-            x15 = XOR(x15, LOAD32_LE(m + 60));
-            */
-            $x0  ^= self::load_4(self::substr($message, 0, 4));
-            $x1  ^= self::load_4(self::substr($message, 4, 4));
-            $x2  ^= self::load_4(self::substr($message, 8, 4));
-            $x3  ^= self::load_4(self::substr($message, 12, 4));
-            $x4  ^= self::load_4(self::substr($message, 16, 4));
-            $x5  ^= self::load_4(self::substr($message, 20, 4));
-            $x6  ^= self::load_4(self::substr($message, 24, 4));
-            $x7  ^= self::load_4(self::substr($message, 28, 4));
-            $x8  ^= self::load_4(self::substr($message, 32, 4));
-            $x9  ^= self::load_4(self::substr($message, 36, 4));
-            $x10 ^= self::load_4(self::substr($message, 40, 4));
-            $x11 ^= self::load_4(self::substr($message, 44, 4));
-            $x12 ^= self::load_4(self::substr($message, 48, 4));
-            $x13 ^= self::load_4(self::substr($message, 52, 4));
-            $x14 ^= self::load_4(self::substr($message, 56, 4));
-            $x15 ^= self::load_4(self::substr($message, 60, 4));
-
-            /*
-                j12 = PLUSONE(j12);
-                if (!j12) {
-                    j13 = PLUSONE(j13);
-                }
-             */
             if (
                 ++$j12 > 0xffffffff &&
                 !($ctx instanceof ParagonIE_Sodium_Core_ChaCha20_IetfCtx)
@@ -287,36 +244,18 @@ class ParagonIE_Sodium_Core_ChaCha20 extends ParagonIE_Sodium_Core_Util
             STORE32_LE(c + 56, x14);
             STORE32_LE(c + 60, x15);
             */
-            $block = self::store32_le((int) ($x0  & 0xffffffff)) .
-                 self::store32_le((int) ($x1  & 0xffffffff)) .
-                 self::store32_le((int) ($x2  & 0xffffffff)) .
-                 self::store32_le((int) ($x3  & 0xffffffff)) .
-                 self::store32_le((int) ($x4  & 0xffffffff)) .
-                 self::store32_le((int) ($x5  & 0xffffffff)) .
-                 self::store32_le((int) ($x6  & 0xffffffff)) .
-                 self::store32_le((int) ($x7  & 0xffffffff)) .
-                 self::store32_le((int) ($x8  & 0xffffffff)) .
-                 self::store32_le((int) ($x9  & 0xffffffff)) .
-                 self::store32_le((int) ($x10 & 0xffffffff)) .
-                 self::store32_le((int) ($x11 & 0xffffffff)) .
-                 self::store32_le((int) ($x12 & 0xffffffff)) .
-                 self::store32_le((int) ($x13 & 0xffffffff)) .
-                 self::store32_le((int) ($x14 & 0xffffffff)) .
-                 self::store32_le((int) ($x15 & 0xffffffff));
-
-            /* Partial block */
-            if ($bytes < 64) {
-                $c .= self::substr($block, 0, $bytes);
-                break;
-            }
-
-            /* Full block */
-            $c .= $block;
+            $block = pack(
+                'V16',
+                $x0, $x1, $x2, $x3, $x4, $x5, $x6, $x7,
+                $x8, $x9, $x10, $x11, $x12, $x13, $x14, $x15
+            );
+            // String XOR stops at the end of the final partial block.
+            $c .= $block ^ self::substr($message, $offset, 64);
+            $offset += 64;
             $bytes -= 64;
             if ($bytes <= 0) {
                 break;
             }
-            $message = self::substr($message, 64);
         }
         /* end for(;;) loop */
 

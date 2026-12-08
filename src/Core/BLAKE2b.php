@@ -108,10 +108,12 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
      * @param SplFixedArray $y
      * @param SplFixedArray $z
      * @return SplFixedArray
+     * @throws SodiumException
      */
     protected static function add364($x, $y, $z)
     {
-        return self::add64($x, self::add64($y, $z));
+        $low = $x[1] + $y[1] + $z[1];
+        return self::new64($x[0] + $y[0] + $z[0] + ($low >> 32), $low);
     }
 
     /**
@@ -153,6 +155,7 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
      * @param int $c
      * @return SplFixedArray
      * @psalm-suppress MixedAssignment
+     * @throws SodiumException
      */
     public static function rotr64($x, $c)
     {
@@ -173,34 +176,13 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
             return $x;
         }
 
-        $l0 = 0;
-        $c = 64 - $c;
-
-        /** @var int $c */
-        if ($c < 32) {
-            $h0 = ((int) ($x[0]) << $c) | (
-                (
-                    (int) ($x[1]) & ((1 << $c) - 1)
-                        <<
-                    (32 - $c)
-                ) >> (32 - $c)
-            );
-            $l0 = (int) ($x[1]) << $c;
-        } else {
-            $h0 = (int) ($x[1]) << ($c - 32);
-        }
-
-        $h1 = 0;
-        $c1 = 64 - $c;
-
-        if ($c1 < 32) {
-            $h1 = (int) ($x[0]) >> $c1;
-            $l1 = ((int) ($x[1]) >> $c1) | ((int) ($x[0]) & ((1 << $c1) - 1)) << (32 - $c1);
-        } else {
-            $l1 = (int) ($x[0]) >> ($c1 - 32);
-        }
-
-        return self::new64($h0 | $h1, $l0 | $l1);
+        $hi = (int) $x[0];
+        $lo = (int) $x[1];
+        $left = 32 - $c;
+        return self::new64(
+            ($hi >> $c) | ($lo << $left),
+            ($lo >> $c) | ($hi << $left)
+        );
     }
 
     /**

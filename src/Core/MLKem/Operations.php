@@ -1725,17 +1725,20 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
     public static function ntt($f)
     {
         $c = $f->toArray();
+        // Canonical coefficients keep butterfly sums/differences within signed 32 bits.
+        $modulus = ParagonIE_Sodium_Core_MLKem_FieldElement::Q;
         $k = 1;
         for ($len = 128; $len >= 2; $len >>= 1) {
-            for ($start = 0; $start < 256; $start += 2 * $len) {
+            for ($start = 0; $start < 256; $start += $len << 1) {
                 $zeta = self::$ZETAS[$k++];
-                for ($j = 0; $j < $len; $j++) {
-                    $p = $start + $j;
-                    $q = $start + $len + $j;
+                for ($p = $start, $end = $start + $len; $p < $end; ++$p) {
+                    $q = $p + $len;
                     $a = $c[$p];
                     $t = ParagonIE_Sodium_Core_MLKem_FieldElement::mul($zeta, $c[$q]);
-                    $c[$p] = ParagonIE_Sodium_Core_MLKem_FieldElement::add($a, $t);
-                    $c[$q] = ParagonIE_Sodium_Core_MLKem_FieldElement::sub($a, $t);
+                    $sum = $a + $t - $modulus;
+                    $diff = $a - $t;
+                    $c[$p] = $sum + (($sum >> 31) & $modulus);
+                    $c[$q] = $diff + (($diff >> 31) & $modulus);
                 }
             }
         }
@@ -1755,15 +1758,17 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
     public static function inverseNTT($f)
     {
         $c = $f->toArray();
+        $modulus = ParagonIE_Sodium_Core_MLKem_FieldElement::Q;
         $k = 127;
         for ($len = 2; $len <= 128; $len <<= 1) {
-            for ($start = 0; $start < 256; $start += 2 * $len) {
+            for ($start = 0; $start < 256; $start += $len << 1) {
+                /** @var int<0, 127> $k */
                 $zeta = self::$ZETAS[$k--];
-                for ($j = 0; $j < $len; $j++) {
-                    $p = $start + $j;
-                    $q = $start + $len + $j;
+                for ($p = $start, $end = $start + $len; $p < $end; ++$p) {
+                    $q = $p + $len;
                     $t = $c[$p];
-                    $c[$p] = ParagonIE_Sodium_Core_MLKem_FieldElement::add($t, $c[$q]);
+                    $sum = $t + $c[$q] - $modulus;
+                    $c[$p] = $sum + (($sum >> 31) & $modulus);
                     $c[$q] = ParagonIE_Sodium_Core_MLKem_FieldElement::mulSub($zeta, $c[$q], $t);
                 }
             }
@@ -1785,6 +1790,7 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
      * @param int $ii
      * @param int $jj
      * @return ParagonIE_Sodium_Core_MLKem_NttElement
+     * @throws SodiumException
      */
     public static function sampleNTT($rho, $ii, $jj)
     {
@@ -1793,6 +1799,7 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
         $buf = $xof->squeeze(504);
         $bufLen = 504;
         $bufIdx = 0;
+
         $a = ParagonIE_Sodium_Core_MLKem_NttElement::zero();
         $j = 0;
         while ($j < 256) {
@@ -1800,12 +1807,11 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
                 $buf .= $xof->squeeze(168);
                 $bufLen += 168;
             }
-            $b0 = self::chrToInt($buf[$bufIdx]);
-            $b1 = self::chrToInt($buf[$bufIdx + 1]);
-            $b2 = self::chrToInt($buf[$bufIdx + 2]);
+            $middle = self::chrToInt($buf[$bufIdx + 1]);
+            $d1 = self::chrToInt($buf[$bufIdx]) | (($middle & 0x0F) << 8);
+            $d2 = ($middle >> 4) | (self::chrToInt($buf[$bufIdx + 2]) << 4);
             $bufIdx += 3;
-            $d1 = ($b0 | $b1 << 8) & 0xfff;
-            $d2 = ($b1 | $b2 << 8) >> 4 & 0xfff;
+
             if ($d1 < ParagonIE_Sodium_Core_MLKem_FieldElement::Q) {
                 $a[$j++] = $d1;
                 if ($j >= 256) {
@@ -2140,29 +2146,45 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
      */
     public static function pkeEncrypt($k, $eta1, $du, $dv, $ek, $m, $rnd)
     {
-        $N = 0;
         $r = array();
         for ($i = 0; $i < $k; $i++) {
-            $r[$i] = self::ntt(self::samplePolyCBD($rnd, $N, $eta1));
-            $N++;
+            $r[$i] = self::ntt(
+                self::samplePolyCBD($rnd, $i, $eta1)
+            );
         }
+
         $c = '';
         for ($i = 0; $i < $k; $i++) {
-            $u = self::samplePolyCBD($rnd, $N, 2);
-            $N++;
-            for ($j = 0; $j < $k; $j++) {
-                $u = self::polyAdd($u, self::inverseNTT(self::nttMul($ek['a'][$j * $k + $i], $r[$j])));
+            // Sum the products before applying the linear inverse NTT.
+            $u = self::nttMul($ek['a'][$i], $r[0]);
+            for ($j = 1; $j < $k; $j++) {
+                $u = self::polyAdd(
+                    $u,
+                    self::nttMul($ek['a'][$j * $k + $i], $r[$j])
+                );
             }
+            $u = self::inverseNTT($u);
+            $u = self::polyAdd($u, self::samplePolyCBD($rnd, $k + $i, 2));
             $c .= self::ringCompressAndEncode($u, $du);
         }
-        $e2 = self::samplePolyCBD($rnd, $N, 2);
+
+        $e2 = self::samplePolyCBD($rnd, $k << 1, 2);
         $mu = self::ringDecodeAndDecompress1($m);
+
         $vNTT = ParagonIE_Sodium_Core_MLKem_NttElement::zero();
         for ($i = 0; $i < $k; $i++) {
-            $vNTT = self::polyAdd($vNTT, self::nttMul($ek['t'][$i], $r[$i]));
+            $vNTT = self::polyAdd(
+                $vNTT,
+                self::nttMul($ek['t'][$i], $r[$i])
+            );
         }
-        $v = self::polyAdd(self::polyAdd(self::inverseNTT($vNTT), $e2), $mu);
+        $v = self::polyAdd(
+            self::polyAdd(self::inverseNTT($vNTT), $e2),
+            $mu
+        );
+
         $c .= self::ringCompressAndEncode($v, $dv);
+
         return $c;
     }
 

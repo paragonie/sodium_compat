@@ -109,6 +109,46 @@ class CoreMLDSATest extends PHPUnit_Framework_TestCase
         }
     }
 
+    /**
+     * @throws Exception
+     */
+    public function testFieldMultiplicationInBothRuntimeModes()
+    {
+        $previous = ParagonIE_Sodium_Compat::$fastMult;
+        foreach (array(false, true) as $fastMult) {
+            ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+            foreach (array(0, 1, 255, 256, 8380415, 8380416) as $a) {
+                foreach (array(0, 1, 255, 256, 8380415, 8380416) as $b) {
+                    $this->assertSame(
+                        PQPolynomialReference::multiplyMod($a, $b, 8380417),
+                        ParagonIE_Sodium_Core_MLDSA_Field::mul($a, $b)
+                    );
+                }
+            }
+        }
+        ParagonIE_Sodium_Compat::$fastMult = $previous;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testDecompositionAtRoundingBoundaries()
+    {
+        $inputs = array(0, 1, 8380415, 8380416);
+        for ($boundary = 95232; $boundary < 8380417; $boundary += 190464) {
+            foreach (array(-1, 0, 1) as $delta) {
+                $inputs[] = $boundary + $delta;
+            }
+        }
+        foreach ($inputs as $a) {
+            $this->assertSame(
+                self::decomposeReference($a),
+                ParagonIE_Sodium_Core_MLDSA_Field::decompose($a, 95232),
+                'a=' . $a
+            );
+        }
+    }
+
     private static function decomposeReference($a)
     {
         $low = $a % 190464;
