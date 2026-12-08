@@ -10,6 +10,7 @@ final class ParagonIE_Sodium_Core_XWing
     /**
      * @param string $seed
      * @return string
+     * @throws SodiumException
      */
     public static function seedKeypair(
         #[\SensitiveParameter]
@@ -28,6 +29,7 @@ final class ParagonIE_Sodium_Core_XWing
      * @param string $publicKey
      * @param string $seed
      * @return array
+     * @throws SodiumException
      */
     public static function enc(
         $publicKey,
@@ -55,6 +57,7 @@ final class ParagonIE_Sodium_Core_XWing
      * @param string $ciphertext
      * @param string $secretKey
      * @return string
+     * @throws SodiumException
      */
     public static function dec(
         $ciphertext,
@@ -68,13 +71,12 @@ final class ParagonIE_Sodium_Core_XWing
             throw new SodiumException('Expected 32 bytes');
         }
         $expanded = ParagonIE_Sodium_Core_Keccak::shake256()->absorb($secretKey)->squeeze(96);
-        $mlkem = ParagonIE_Sodium_Core_MLKEM768::seedKeypair(ParagonIE_Sodium_Core_Util::substr($expanded, 0, 64));
         $secretX = ParagonIE_Sodium_Core_Util::substr($expanded, 64, 32);
         $publicX = ParagonIE_Sodium_Compat::crypto_scalarmult_base($secretX);
         $cipherX = ParagonIE_Sodium_Core_Util::substr($ciphertext, 1088, 32);
-        $shared = ParagonIE_Sodium_Core_MLKEM768::dec(
+        $shared = ParagonIE_Sodium_Core_MLKEM768::decFromSeed(
             ParagonIE_Sodium_Core_Util::substr($ciphertext, 0, 1088),
-            ParagonIE_Sodium_Core_Util::substr($mlkem, 0, 2400)
+            ParagonIE_Sodium_Core_Util::substr($expanded, 0, 64)
         );
         $sharedX = ParagonIE_Sodium_Compat::crypto_scalarmult($secretX, $cipherX);
         return self::combine($shared, $sharedX, $cipherX, $publicX);

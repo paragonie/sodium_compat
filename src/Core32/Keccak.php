@@ -21,6 +21,8 @@ class ParagonIE_Sodium_Core32_Keccak extends ParagonIE_Sodium_Core_Util
     private $buffer = '';
     /** @var bool */
     private $squeezing = false;
+    /** @var bool */
+    private $hasOutputBlock = false;
     /** @var string */
     private $squeezeBuffer = '';
     /** @var int[] */
@@ -180,6 +182,10 @@ class ParagonIE_Sodium_Core32_Keccak extends ParagonIE_Sodium_Core_Util
         $output = '';
         while ($length > 0) {
             if ($this->squeezeBuffer === '') {
+                if ($this->hasOutputBlock) {
+                    $this->permute();
+                }
+                $this->hasOutputBlock = true;
                 $block = '';
                 for ($i = 0; $i < ($this->rate >> 3); ++$i) {
                     $lane = $this->state[$i];
@@ -188,7 +194,6 @@ class ParagonIE_Sodium_Core32_Keccak extends ParagonIE_Sodium_Core_Util
                     $block .= $packed;
                 }
                 $this->squeezeBuffer = $block;
-                $this->permute();
             }
             $take = min($length, self::strlen($this->squeezeBuffer));
             $output .= self::substr($this->squeezeBuffer, 0, $take);

@@ -2100,14 +2100,10 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
             $s[$i] = self::ntt(self::samplePolyCBD($sigma, $N, $eta1));
             $N++;
         }
-        $e = array();
-        for ($i = 0; $i < $k; $i++) {
-            $e[$i] = self::ntt(self::samplePolyCBD($sigma, $N, $eta1));
-            $N++;
-        }
         $t = array();
         for ($i = 0; $i < $k; $i++) {
-            $t[$i] = $e[$i];
+            $t[$i] = self::ntt(self::samplePolyCBD($sigma, $N, $eta1));
+            $N++;
             for ($j = 0; $j < $k; $j++) {
                 $t[$i] = self::polyAdd($t[$i], self::nttMul($a[$i * $k + $j], $s[$j]));
             }
@@ -2150,30 +2146,22 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
             $r[$i] = self::ntt(self::samplePolyCBD($rnd, $N, $eta1));
             $N++;
         }
-        $e1 = array();
+        $c = '';
         for ($i = 0; $i < $k; $i++) {
-            $e1[$i] = self::samplePolyCBD($rnd, $N, 2);
+            $u = self::samplePolyCBD($rnd, $N, 2);
             $N++;
+            for ($j = 0; $j < $k; $j++) {
+                $u = self::polyAdd($u, self::inverseNTT(self::nttMul($ek['a'][$j * $k + $i], $r[$j])));
+            }
+            $c .= self::ringCompressAndEncode($u, $du);
         }
         $e2 = self::samplePolyCBD($rnd, $N, 2);
-        $u = array();
-        for ($i = 0; $i < $k; $i++) {
-            $u[$i] = $e1[$i];
-            for ($j = 0; $j < $k; $j++) {
-                $u[$i] = self::polyAdd($u[$i], self::inverseNTT(self::nttMul($ek['a'][$j * $k + $i], $r[$j])));
-            }
-        }
         $mu = self::ringDecodeAndDecompress1($m);
         $vNTT = ParagonIE_Sodium_Core_MLKem_NttElement::zero();
         for ($i = 0; $i < $k; $i++) {
             $vNTT = self::polyAdd($vNTT, self::nttMul($ek['t'][$i], $r[$i]));
         }
         $v = self::polyAdd(self::polyAdd(self::inverseNTT($vNTT), $e2), $mu);
-        // Encode ciphertext.
-        $c = '';
-        for ($i = 0; $i < $k; $i++) {
-            $c .= self::ringCompressAndEncode($u[$i], $du);
-        }
         $c .= self::ringCompressAndEncode($v, $dv);
         return $c;
     }

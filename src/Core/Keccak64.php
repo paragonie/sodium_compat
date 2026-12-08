@@ -48,6 +48,8 @@ class ParagonIE_Sodium_Core_Keccak64 extends ParagonIE_Sodium_Core_Util
     private $suffix;
     /** @var bool */
     private $squeezing = false;
+    /** @var bool */
+    private $hasOutputBlock = false;
     /** @var string */
     private $squeezeBuffer = '';
 
@@ -202,6 +204,10 @@ class ParagonIE_Sodium_Core_Keccak64 extends ParagonIE_Sodium_Core_Util
      */
     private function squeezeBlock()
     {
+        if ($this->hasOutputBlock) {
+            $this->permute();
+        }
+        $this->hasOutputBlock = true;
         $block = '';
         $words = $this->rate >> 3;
         for ($i = 0; $i < $words; $i++) {
@@ -209,7 +215,6 @@ class ParagonIE_Sodium_Core_Keccak64 extends ParagonIE_Sodium_Core_Util
             $packed = pack('V2', $this->state[$i] & 0xffffffff, ($this->state[$i] >> 32) & 0xffffffff);
             $block .= $packed;
         }
-        $this->permute();
         return $block;
     }
 
@@ -218,132 +223,117 @@ class ParagonIE_Sodium_Core_Keccak64 extends ParagonIE_Sodium_Core_Util
      */
     private function permute()
     {
-        /** @psalm-suppress UnsupportedPropertyReferenceUsage The permutation updates these lanes in place. */
-        $st =& $this->state;
+        list(
+            $s0, $s1, $s2, $s3, $s4,
+            $s5, $s6, $s7, $s8, $s9,
+            $s10, $s11, $s12, $s13, $s14,
+            $s15, $s16, $s17, $s18, $s19,
+            $s20, $s21, $s22, $s23, $s24
+        ) = $this->state;
         for ($round = 0; $round < self::ROUNDS; $round++) {
             // θ — inline rotl64($c, 1) to avoid 5 calls/round
-            $c0 = $st[0] ^ $st[5] ^ $st[10] ^ $st[15] ^ $st[20];
-            $c1 = $st[1] ^ $st[6] ^ $st[11] ^ $st[16] ^ $st[21];
-            $c2 = $st[2] ^ $st[7] ^ $st[12] ^ $st[17] ^ $st[22];
-            $c3 = $st[3] ^ $st[8] ^ $st[13] ^ $st[18] ^ $st[23];
-            $c4 = $st[4] ^ $st[9] ^ $st[14] ^ $st[19] ^ $st[24];
+            $c0 = $s0 ^ $s5 ^ $s10 ^ $s15 ^ $s20;
+            $c1 = $s1 ^ $s6 ^ $s11 ^ $s16 ^ $s21;
+            $c2 = $s2 ^ $s7 ^ $s12 ^ $s17 ^ $s22;
+            $c3 = $s3 ^ $s8 ^ $s13 ^ $s18 ^ $s23;
+            $c4 = $s4 ^ $s9 ^ $s14 ^ $s19 ^ $s24;
             $d0 = $c4 ^ ($c1 << 1 | $c1 >> 63 & 1);
             $d1 = $c0 ^ ($c2 << 1 | $c2 >> 63 & 1);
             $d2 = $c1 ^ ($c3 << 1 | $c3 >> 63 & 1);
             $d3 = $c2 ^ ($c4 << 1 | $c4 >> 63 & 1);
             $d4 = $c3 ^ ($c0 << 1 | $c0 >> 63 & 1);
-            $st[0] ^= $d0;
-            $st[1] ^= $d1;
-            $st[2] ^= $d2;
-            $st[3] ^= $d3;
-            $st[4] ^= $d4;
-            $st[5] ^= $d0;
-            $st[6] ^= $d1;
-            $st[7] ^= $d2;
-            $st[8] ^= $d3;
-            $st[9] ^= $d4;
-            $st[10] ^= $d0;
-            $st[11] ^= $d1;
-            $st[12] ^= $d2;
-            $st[13] ^= $d3;
-            $st[14] ^= $d4;
-            $st[15] ^= $d0;
-            $st[16] ^= $d1;
-            $st[17] ^= $d2;
-            $st[18] ^= $d3;
-            $st[19] ^= $d4;
-            $st[20] ^= $d0;
-            $st[21] ^= $d1;
-            $st[22] ^= $d2;
-            $st[23] ^= $d3;
-            $st[24] ^= $d4;
-            // ρ and π — fully unrolled, no array lookups
-            $current = $st[1];
-            $temp = $st[10];
-            $st[10] = $current << 1 | $current >> 63 & 0x1;
-            $current = $temp;
-            $temp = $st[7];
-            $st[7] = $current << 3 | $current >> 61 & 0x7;
-            $current = $temp;
-            $temp = $st[11];
-            $st[11] = $current << 6 | $current >> 58 & 0x3f;
-            $current = $temp;
-            $temp = $st[17];
-            $st[17] = $current << 10 | $current >> 54 & 0x3ff;
-            $current = $temp;
-            $temp = $st[18];
-            $st[18] = $current << 15 | $current >> 49 & 0x7fff;
-            $current = $temp;
-            $temp = $st[3];
-            $st[3] = $current << 21 | $current >> 43 & 0x1fffff;
-            $current = $temp;
-            $temp = $st[5];
-            $st[5] = $current << 28 | $current >> 36 & 0xfffffff;
-            $current = $temp;
-            $temp = $st[16];
-            $st[16] = $current << 36 | $current >> 28 & 0xfffffffff;
-            $current = $temp;
-            $temp = $st[8];
-            $st[8] = $current << 45 | $current >> 19 & 0x1fffffffffff;
-            $current = $temp;
-            $temp = $st[21];
-            $st[21] = $current << 55 | $current >> 9 & 0x7fffffffffffff;
-            $current = $temp;
-            $temp = $st[24];
-            $st[24] = $current << 2 | $current >> 62 & 0x3;
-            $current = $temp;
-            $temp = $st[4];
-            $st[4] = $current << 14 | $current >> 50 & 0x3fff;
-            $current = $temp;
-            $temp = $st[15];
-            $st[15] = $current << 27 | $current >> 37 & 0x7ffffff;
-            $current = $temp;
-            $temp = $st[23];
-            $st[23] = $current << 41 | $current >> 23 & 0x1ffffffffff;
-            $current = $temp;
-            $temp = $st[19];
-            $st[19] = $current << 56 | $current >> 8 & 0xffffffffffffff;
-            $current = $temp;
-            $temp = $st[13];
-            $st[13] = $current << 8 | $current >> 56 & 0xff;
-            $current = $temp;
-            $temp = $st[12];
-            $st[12] = $current << 25 | $current >> 39 & 0x1ffffff;
-            $current = $temp;
-            $temp = $st[2];
-            $st[2] = $current << 43 | $current >> 21 & 0x7ffffffffff;
-            $current = $temp;
-            $temp = $st[20];
-            $st[20] = $current << 62 | $current >> 2 & 0x3fffffffffffffff;
-            $current = $temp;
-            $temp = $st[14];
-            $st[14] = $current << 18 | $current >> 46 & 0x3ffff;
-            $current = $temp;
-            $temp = $st[22];
-            $st[22] = $current << 39 | $current >> 25 & 0x7fffffffff;
-            $current = $temp;
-            $temp = $st[9];
-            $st[9] = $current << 61 | $current >> 3 & 0x1fffffffffffffff;
-            $current = $temp;
-            $temp = $st[6];
-            $st[6] = $current << 20 | $current >> 44 & 0xfffff;
-            $current = $temp;
-            $st[1] = $current << 44 | $current >> 20 & 0xfffffffffff;
-            // χ
-            for ($y = 0; $y < 25; $y += 5) {
-                $t0 = $st[$y];
-                $t1 = $st[$y + 1];
-                $t2 = $st[$y + 2];
-                $t3 = $st[$y + 3];
-                $t4 = $st[$y + 4];
-                $st[$y] = $t0 ^ ~$t1 & $t2;
-                $st[$y + 1] = $t1 ^ ~$t2 & $t3;
-                $st[$y + 2] = $t2 ^ ~$t3 & $t4;
-                $st[$y + 3] = $t3 ^ ~$t4 & $t0;
-                $st[$y + 4] = $t4 ^ ~$t0 & $t1;
-            }
+            $s0 ^= $d0;
+            $s1 ^= $d1;
+            $s2 ^= $d2;
+            $s3 ^= $d3;
+            $s4 ^= $d4;
+            $s5 ^= $d0;
+            $s6 ^= $d1;
+            $s7 ^= $d2;
+            $s8 ^= $d3;
+            $s9 ^= $d4;
+            $s10 ^= $d0;
+            $s11 ^= $d1;
+            $s12 ^= $d2;
+            $s13 ^= $d3;
+            $s14 ^= $d4;
+            $s15 ^= $d0;
+            $s16 ^= $d1;
+            $s17 ^= $d2;
+            $s18 ^= $d3;
+            $s19 ^= $d4;
+            $s20 ^= $d0;
+            $s21 ^= $d1;
+            $s22 ^= $d2;
+            $s23 ^= $d3;
+            $s24 ^= $d4;
+            // ρ and π — rotate into the destination lanes.
+            $r0 = $s0;
+            $r10 = ($s1 << 1) | (($s1 >> 63) & 0x1);
+            $r7 = ($s10 << 3) | (($s10 >> 61) & 0x7);
+            $r11 = ($s7 << 6) | (($s7 >> 58) & 0x3f);
+            $r17 = ($s11 << 10) | (($s11 >> 54) & 0x3ff);
+            $r18 = ($s17 << 15) | (($s17 >> 49) & 0x7fff);
+            $r3 = ($s18 << 21) | (($s18 >> 43) & 0x1fffff);
+            $r5 = ($s3 << 28) | (($s3 >> 36) & 0xfffffff);
+            $r16 = ($s5 << 36) | (($s5 >> 28) & 0xfffffffff);
+            $r8 = ($s16 << 45) | (($s16 >> 19) & 0x1fffffffffff);
+            $r21 = ($s8 << 55) | (($s8 >> 9) & 0x7fffffffffffff);
+            $r24 = ($s21 << 2) | (($s21 >> 62) & 0x3);
+            $r4 = ($s24 << 14) | (($s24 >> 50) & 0x3fff);
+            $r15 = ($s4 << 27) | (($s4 >> 37) & 0x7ffffff);
+            $r23 = ($s15 << 41) | (($s15 >> 23) & 0x1ffffffffff);
+            $r19 = ($s23 << 56) | (($s23 >> 8) & 0xffffffffffffff);
+            $r13 = ($s19 << 8) | (($s19 >> 56) & 0xff);
+            $r12 = ($s13 << 25) | (($s13 >> 39) & 0x1ffffff);
+            $r2 = ($s12 << 43) | (($s12 >> 21) & 0x7ffffffffff);
+            $r20 = ($s2 << 62) | (($s2 >> 2) & 0x3fffffffffffffff);
+            $r14 = ($s20 << 18) | (($s20 >> 46) & 0x3ffff);
+            $r22 = ($s14 << 39) | (($s14 >> 25) & 0x7fffffffff);
+            $r9 = ($s22 << 61) | (($s22 >> 3) & 0x1fffffffffffffff);
+            $r6 = ($s9 << 20) | (($s9 >> 44) & 0xfffff);
+            $r1 = ($s6 << 44) | (($s6 >> 20) & 0xfffffffffff);
+
+            // χ — read each row from the rotated lanes.
+            $s0 = $r0 ^ ((~$r1) & $r2);
+            $s1 = $r1 ^ ((~$r2) & $r3);
+            $s2 = $r2 ^ ((~$r3) & $r4);
+            $s3 = $r3 ^ ((~$r4) & $r0);
+            $s4 = $r4 ^ ((~$r0) & $r1);
+
+            $s5 = $r5 ^ ((~$r6) & $r7);
+            $s6 = $r6 ^ ((~$r7) & $r8);
+            $s7 = $r7 ^ ((~$r8) & $r9);
+            $s8 = $r8 ^ ((~$r9) & $r5);
+            $s9 = $r9 ^ ((~$r5) & $r6);
+
+            $s10 = $r10 ^ ((~$r11) & $r12);
+            $s11 = $r11 ^ ((~$r12) & $r13);
+            $s12 = $r12 ^ ((~$r13) & $r14);
+            $s13 = $r13 ^ ((~$r14) & $r10);
+            $s14 = $r14 ^ ((~$r10) & $r11);
+
+            $s15 = $r15 ^ ((~$r16) & $r17);
+            $s16 = $r16 ^ ((~$r17) & $r18);
+            $s17 = $r17 ^ ((~$r18) & $r19);
+            $s18 = $r18 ^ ((~$r19) & $r15);
+            $s19 = $r19 ^ ((~$r15) & $r16);
+
+            $s20 = $r20 ^ ((~$r21) & $r22);
+            $s21 = $r21 ^ ((~$r22) & $r23);
+            $s22 = $r22 ^ ((~$r23) & $r24);
+            $s23 = $r23 ^ ((~$r24) & $r20);
+            $s24 = $r24 ^ ((~$r20) & $r21);
+
             // ι
-            $st[0] ^= self::$RC[$round];
+            $s0 ^= self::$RC[$round];
         }
+        $this->state = array(
+            $s0, $s1, $s2, $s3, $s4,
+            $s5, $s6, $s7, $s8, $s9,
+            $s10, $s11, $s12, $s13, $s14,
+            $s15, $s16, $s17, $s18, $s19,
+            $s20, $s21, $s22, $s23, $s24
+        );
     }
 }
