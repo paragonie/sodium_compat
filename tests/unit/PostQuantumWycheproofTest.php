@@ -231,6 +231,7 @@ class PostQuantumWycheproofTest extends TestCase
     {
         $message = hex2bin($test['msg'] ?? '');
         $context = hex2bin($test['ctx'] ?? '');
+        $randomness = isset($test['rnd']) ? hex2bin($test['rnd']) : str_repeat("\0", 32);
         if ($test['result'] === 'invalid') {
             $this->expectException(SodiumException::class);
             ParagonIE_Sodium_Compat::crypto_sign_mldsa44_detached_ctx($message, $context, $secretKey);
@@ -240,14 +241,14 @@ class PostQuantumWycheproofTest extends TestCase
             $signature = ParagonIE_Sodium_Core_MLDSA44::signMu(
                 hex2bin($test['mu']),
                 $secretKey,
-                str_repeat("\0", 32)
+                $randomness
             );
         } else {
             $signature = ParagonIE_Sodium_Core_MLDSA44::sign(
                 $message,
                 $secretKey,
                 $context,
-                str_repeat("\0", 32)
+                $randomness
             );
             $this->assertTrue(ParagonIE_Sodium_Compat::crypto_sign_mldsa44_verify_detached_ctx(
                 $signature,
