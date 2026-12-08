@@ -325,20 +325,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function simpleBitPack($w, $k)
     {
-        $coeffs = $w->toArray();
-        $n = 256;
-        $numBytes = $n * $k + 7 >> 3;
-        $z = array_fill(0, $numBytes, 0);
-        $bitPos = 0;
-        for ($i = 0; $i < $n; ++$i) {
-            $v = $coeffs[$i];
-            for ($j = 0; $j < $k; ++$j) {
-                $z[$bitPos >> 3] |= ($v & 1) << ($bitPos & 7);
-                $v >>= 1;
-                $bitPos++;
-            }
-        }
-        return $z;
+        return self::packCoefficients($w, $k, 0, 1);
     }
 
     /**
@@ -350,22 +337,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function bitPack($w, $k)
     {
-        $coeffs = $w->toArray();
-        $n = 256;
-        $bitsPerCoeff = $k + 1;
-        $numBytes = $n * $bitsPerCoeff + 7 >> 3;
-        $z = array_fill(0, $numBytes, 0);
-        $base = 1 << $k;
-        $bitPos = 0;
-        for ($i = 0; $i < $n; ++$i) {
-            $v = $base - $coeffs[$i];
-            for ($j = 0; $j < $bitsPerCoeff; ++$j) {
-                $z[$bitPos >> 3] |= ($v & 1) << ($bitPos & 7);
-                $v >>= 1;
-                $bitPos++;
-            }
-        }
-        return $z;
+        return self::packCoefficients($w, $k + 1, 1 << $k, -1);
     }
 
     /**
@@ -375,21 +347,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     protected static function bitUnpackInternal($z, $k)
     {
-        $coeffs = array();
-        $bitPos = 0;
-        for ($i = 0; $i < 256; ++$i) {
-            $v = 0;
-            for ($j = 0; $j < $k; ++$j) {
-                $v |= ($z[$bitPos >> 3] >> ($bitPos & 7) & 1) << $j;
-                $bitPos++;
-            }
-            $coeffs[$i] = $v;
-        }
-        $poly = new ParagonIE_Sodium_Core_MLDSA_Ring();
-        foreach ($coeffs as $index => $coefficient) {
-            $poly->{'c' . $index} = $coefficient;
-        }
-        return $poly;
+        return self::unpackCoefficients($z, $k, 0, 1);
     }
 
     /**
@@ -401,7 +359,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function simpleBitUnpack($b, $k)
     {
-        return self::bitUnpackInternal($b, $k);
+        return self::unpackCoefficients($b, $k, 0, 1);
     }
 
     /**
@@ -413,14 +371,76 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      */
     public static function bitUnpack($v, $k)
     {
-        $wa = self::bitUnpackInternal($v, $k + 1)->toArray();
-        $za = array();
-        $base = 1 << $k;
+        return self::unpackCoefficients($v, $k + 1, 1 << $k, -1);
+    }
+
+    /**
+     * Byte-oriented implementation of FIPS 204 Algorithms 16-19.
+     * At most 18 coefficient bits plus 7 pending bits fit signed 32-bit PHP.
+     *
+     * @param ParagonIE_Sodium_Core_MLDSA_Ring $w
+     * @param int $width
+     * @param int $base
+     * @param int $sign
+     * @return array
+     */
+    private static function packCoefficients($w, $width, $base, $sign)
+    {
+        $coeffs = $w->toArray();
+        $bytes = array();
+        $mask = (1 << $width) - 1;
+        $buffer = 0;
+        $bits = 0;
+        // ML-DSA-44 coefficients use at most 18 bits, with up to 7 pending bits.
+        // The least significant bits are emitted first.
+        // width, base and sign are public encoding parameters, not coefficients.
         for ($i = 0; $i < 256; ++$i) {
-            $za[$i] = $base - $wa[$i];
+            // This branches, but $sign is a public input:
+            $value = ($sign === 1
+                    ? $base + $coeffs[$i]
+                    : $base - $coeffs[$i]
+                ) & $mask;
+            $buffer |= $value << $bits;
+            $bits += $width;
+            while ($bits >= 8) {
+                $bytes[] = $buffer & 0xff;
+                $buffer >>= 8;
+                $bits -= 8;
+            }
+        }
+        return $bytes;
+    }
+
+    /**
+     * Byte-oriented implementation of FIPS 204 Algorithms 16-19.
+     * At most 18 coefficient bits plus 7 pending bits fit signed 32-bit PHP.
+     *
+     * @param array $bytes
+     * @param int $width
+     * @param int $base
+     * @param int $sign
+     * @return ParagonIE_Sodium_Core_MLDSA_Ring
+     */
+    private static function unpackCoefficients($bytes, $width, $base, $sign)
+    {
+        $coeffs = array();
+        $mask = (1 << $width) - 1;
+        $buffer = 0;
+        $bits = 0;
+        $offset = 0;
+        for ($i = 0; $i < 256; ++$i) {
+            while ($bits < $width) {
+                $buffer |= ($bytes[$offset++] & 0xff) << $bits;
+                $bits += 8;
+            }
+            // The branch selects a public encoding format; it does not inspect a coefficient.
+            $value = $buffer & $mask;
+            $coeffs[$i] = $sign === 1 ? $base + $value : $base - $value;
+            $buffer >>= $width;
+            $bits -= $width;
         }
         $poly = new ParagonIE_Sodium_Core_MLDSA_Ring();
-        foreach ($za as $index => $coefficient) {
+        foreach ($coeffs as $index => $coefficient) {
             $poly->{'c' . $index} = $coefficient;
         }
         return $poly;
@@ -599,9 +619,11 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
      *
      * @param string $seed
      * @return ParagonIE_Sodium_Core_MLDSA_Ntt
+     * @throws SodiumException
      */
     public static function rejNttPoly($seed)
     {
+        // FIPS 204 Algorithm 30 with Algorithm 14 inlined.
         $ctx = ParagonIE_Sodium_Core_Keccak::shake128();
         $ctx->absorb($seed);
         $buf = $ctx->squeeze(840);
@@ -614,13 +636,11 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
                     $buf .= $ctx->squeeze(168);
                     $bufLen += 168;
                 }
-                $tmp = self::fromThreeBytes(
-                    ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx]),
-                    ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx + 1]),
-                    ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx + 2])
-                );
+                $tmp = ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx])
+                    | (ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx + 1]) << 8)
+                    | ((ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx + 2]) & 0x7f) << 16);
                 $bufIdx += 3;
-            } while (is_null($tmp));
+            } while ($tmp >= ParagonIE_Sodium_Core_MLDSA_Field::Q);
             $a_hat[$j] = $tmp;
         }
         return $a_hat;
@@ -799,16 +819,21 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function ntt($w)
     {
         $c = $w->toArray();
+        $q = ParagonIE_Sodium_Core_MLDSA_Field::Q;
         $m = 0;
         for ($len = 128; $len >= 1; $len >>= 1) {
             for ($start = 0; $start < 256; $start += $len << 1) {
-                ++$m;
-                $z = self::$ZETAS[$m];
-                for ($j = $start; $j < $start + $len; $j++) {
+                $z = self::$ZETAS[++$m];
+                $end = $start + $len;
+                for ($j = $start; $j < $end; ++$j) {
                     $jl = $j + $len;
                     $t = ParagonIE_Sodium_Core_MLDSA_Field::mul($c[$jl], $z);
-                    $c[$jl] = ParagonIE_Sodium_Core_MLDSA_Field::sub($c[$j], $t);
-                    $c[$j] = ParagonIE_Sodium_Core_MLDSA_Field::add($c[$j], $t);
+                    $u = $c[$j];
+                    // Restore the canonical representative with a masked add-back.
+                    $diff = $u - $t;
+                    $sum = $u + $t - $q;
+                    $c[$jl] = $diff + (($diff >> 31) & $q);
+                    $c[$j] = $sum + (($sum >> 31) & $q);
                 }
             }
         }
@@ -828,19 +853,24 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function inverseNtt($wh)
     {
         $c = $wh->toArray();
+        // Bit 31 selects the sign on both 32-bit and 64-bit PHP for these bounded values.
+        $q = ParagonIE_Sodium_Core_MLDSA_Field::Q;
         $m = 256;
         for ($len = 1; $len < 256; $len <<= 1) {
             for ($start = 0; $start < 256; $start += $len << 1) {
+                // ZETAS[1..255] are nonzero field elements.
                 --$m;
-                $z = ParagonIE_Sodium_Core_MLDSA_Field::reduceOnce(ParagonIE_Sodium_Core_MLDSA_Field::Q - self::$ZETAS[$m]);
-                for ($j = $start; $j < $start + $len; $j++) {
+                /** @var int<1, 255> $m */
+                $z = $q - self::$ZETAS[$m];
+                $end = $start + $len;
+                for ($j = $start; $j < $end; ++$j) {
                     $jl = $j + $len;
-                    $t = $c[$j];
-                    $c[$j] = ParagonIE_Sodium_Core_MLDSA_Field::add($t, $c[$jl]);
-                    $c[$jl] = ParagonIE_Sodium_Core_MLDSA_Field::mul(
-                        $z,
-                        ParagonIE_Sodium_Core_MLDSA_Field::sub($t, $c[$jl])
-                    );
+                    $u = $c[$j];
+                    $v = $c[$jl];
+                    $diff = $u - $v;
+                    $sum = $u + $v - $q;
+                    $c[$j] = $sum + (($sum >> 31) & $q);
+                    $c[$jl] = ParagonIE_Sodium_Core_MLDSA_Field::mul($z, $diff + (($diff >> 31) & $q));
                 }
             }
         }
@@ -861,8 +891,8 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function nttVec($rings)
     {
         $v = array();
-        for ($i = 0; $i < count($rings); ++$i) {
-            $v[$i] = self::ntt($rings[$i]);
+        foreach ($rings as $ring) {
+            $v[] = self::ntt($ring);
         }
         return $v;
     }
@@ -874,8 +904,8 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function invNttVec($vectors)
     {
         $r = array();
-        for ($i = 0; $i < count($vectors); ++$i) {
-            $r[$i] = self::inverseNtt($vectors[$i]);
+        foreach ($vectors as $vector) {
+            $r[] = self::inverseNtt($vector);
         }
         return $r;
     }

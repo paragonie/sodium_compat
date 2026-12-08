@@ -88,6 +88,24 @@ final class ParagonIE_Sodium_Core_MLDSA_Field
      */
     public static function mul($a, $b)
     {
+        if (PHP_INT_SIZE === 8 && ParagonIE_Sodium_Compat::$fastMult) {
+            $x = $a * $b;
+
+            // For field elements, 0 <= x < Q^2 < 2^46.
+            // Split x into two 23-bit limbs to compute
+            //   floor(x * mu / 2^46)
+            //   using products that fit in a signed 64-bit integer
+            //   mu = floor(2^46 / Q).
+            $mu = 8396807;
+            $lo = $x & 0x7fffff;
+            $hi = $x >> 23;
+            $quotient = (($hi * $mu) + (($lo * $mu) >> 23)) >> 23;
+            // The reciprocal approximation understates x / Q by at most x / 2^46 < 1.
+            // The remainder is therefore in [0, 2Q).
+            return self::reduceOnce($x - $quotient * self::Q);
+        }
+
+        // Preserve bounded-byte multiplication unless native wide multiplication is opted in.
         $r = self::fold($a * ($b >> 16));
         $r = self::reduceOnce(self::fold($r << 8) + self::fold($a * (($b >> 8) & 255)));
         return self::reduceOnce(self::fold($r << 8) + self::fold($a * ($b & 255)));

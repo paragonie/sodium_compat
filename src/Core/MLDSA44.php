@@ -8,8 +8,11 @@ if (class_exists('ParagonIE_Sodium_Core_MLDSA44', false)) {
 final class ParagonIE_Sodium_Core_MLDSA44
 {
     /**
+     * FIPS 204, Algorithm 6
+     *
      * @param string $seed
      * @return string
+     * @throws SodiumException
      */
     public static function seedKeypair(
         #[\SensitiveParameter]
@@ -19,12 +22,33 @@ final class ParagonIE_Sodium_Core_MLDSA44
             throw new SodiumException('Expected 32 bytes');
         }
         $params = new ParagonIE_Sodium_Core_MLDSA_Params();
-        $key = ParagonIE_Sodium_Core_MLDSA_InternalSigningKey::keyGenInternal($params, $seed);
-        $secret = $key->rho . $key->K . $key->tr;
-        foreach (array($key->s1hat, $key->s2hat, $key->t0hat) as $i => $vector) {
-            foreach (ParagonIE_Sodium_Core_MLDSA_Operations::invNttVec($vector) as $poly) {
+        $s = ParagonIE_Sodium_Core_MLDSA_Operations::H(
+            $seed . ParagonIE_Sodium_Core_Util::intToChr($params->k()) . ParagonIE_Sodium_Core_Util::intToChr($params->l()),
+            128
+        );
+        $rho = ParagonIE_Sodium_Core_Util::substr($s, 0, 32);
+        $rhoPrime = ParagonIE_Sodium_Core_Util::substr($s, 32, 64);
+        $K = ParagonIE_Sodium_Core_Util::substr($s, 96, 32);
+
+        $A_hat = ParagonIE_Sodium_Core_MLDSA_Operations::expandA($params, $rho);
+        list($s1, $s2) = ParagonIE_Sodium_Core_MLDSA_Operations::expandS($params, $rhoPrime);
+        $s1hat = ParagonIE_Sodium_Core_MLDSA_Operations::nttVec($s1);
+        $tmp = ParagonIE_Sodium_Core_MLDSA_Operations::invNttVec(
+            ParagonIE_Sodium_Core_MLDSA_Operations::matrixVectorNtt($params, $A_hat, $s1hat)
+        );
+        unset($A_hat, $s1hat);
+        list($t1, $t0) = ParagonIE_Sodium_Core_MLDSA_Operations::power2roundVec(
+            ParagonIE_Sodium_Core_MLDSA_Operations::addVector($tmp, $s2)
+        );
+        unset($tmp);
+        $pk = ParagonIE_Sodium_Core_MLDSA_Operations::pkEncode($params, $rho, $t1);
+        $tr = ParagonIE_Sodium_Core_MLDSA_Operations::H($pk, 64);
+
+        $secret = $rho . $K . $tr;
+        foreach (array($s1, $s2, $t0) as $i => $vector) {
+            foreach ($vector as $poly) {
                 if ($i === 2) {
-                    $packed = ParagonIE_Sodium_Core_MLDSA_Operations::bitPack($poly->symmetric(), 12);
+                    $packed = ParagonIE_Sodium_Core_MLDSA_Operations::bitPack($poly, 12);
                 } else {
                     $symmetric = $poly->symmetric();
                     $encoded = new ParagonIE_Sodium_Core_MLDSA_Ring();
@@ -36,7 +60,7 @@ final class ParagonIE_Sodium_Core_MLDSA44
                 $secret .= ParagonIE_Sodium_Core_Util::intArrayToString($packed);
             }
         }
-        return $secret . $key->vk->bytes();
+        return $secret . $pk;
     }
 
     /**
@@ -48,6 +72,7 @@ final class ParagonIE_Sodium_Core_MLDSA44
      * @param string|null $randomness
      * @param string|null $mu
      * @return string
+     * @throws SodiumException
      */
     public static function sign(
         $message,
@@ -63,7 +88,11 @@ final class ParagonIE_Sodium_Core_MLDSA44
         }
         self::context($context);
         if ($randomness === null) {
-            $randomness = random_bytes(32);
+            try {
+                $randomness = random_bytes(32);
+            } catch (Exception $e) {
+                throw new SodiumException($e->getMessage(), $e->getCode(), $e);
+            }
         }
         if (ParagonIE_Sodium_Core_Util::strlen($randomness) !== 32) {
             throw new SodiumException('Expected 32 bytes');
@@ -75,7 +104,9 @@ final class ParagonIE_Sodium_Core_MLDSA44
         for ($v = 0; $v < 3; ++$v) {
             $vector = array();
             for ($i = 0; $i < 4; ++$i) {
-                $bytes = ParagonIE_Sodium_Core_Util::stringToIntArray(ParagonIE_Sodium_Core_Util::substr($secretKey, $offset, $v === 2 ? 416 : 96));
+                $bytes = ParagonIE_Sodium_Core_Util::stringToIntArray(
+                    ParagonIE_Sodium_Core_Util::substr($secretKey, $offset, $v === 2 ? 416 : 96)
+                );
                 if ($v !== 2) {
                     $encoded = ParagonIE_Sodium_Core_MLDSA_Operations::simpleBitUnpack($bytes, 3);
                     for ($j = 0; $j < 256; ++$j) {
@@ -119,6 +150,7 @@ final class ParagonIE_Sodium_Core_MLDSA44
      * @param string $secretKey
      * @param string $randomness
      * @return string
+     * @throws SodiumException
      */
     public static function signMu(
         $mu,
@@ -166,6 +198,7 @@ final class ParagonIE_Sodium_Core_MLDSA44
     /**
      * @param string $context
      * @return void
+     * @throws SodiumException
      */
     private static function context($context)
     {
