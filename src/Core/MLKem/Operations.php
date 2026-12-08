@@ -1264,35 +1264,29 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
         string $m,
         string $rnd
     ): string {
-        $N = 0;
-
         $r = [];
         for ($i = 0; $i < $k; $i++) {
             $r[$i] = self::ntt(
-                self::samplePolyCBD($rnd, $N, $eta1)
+                self::samplePolyCBD($rnd, $i, $eta1)
             );
-            $N++;
         }
 
         $c = '';
         for ($i = 0; $i < $k; $i++) {
-            $u = self::samplePolyCBD($rnd, $N, 2);
-            $N++;
-            for ($j = 0; $j < $k; $j++) {
+            // Sum the products before applying the linear inverse NTT.
+            $u = self::nttMul($ek['a'][$i], $r[0]);
+            for ($j = 1; $j < $k; $j++) {
                 $u = self::polyAdd(
                     $u,
-                    self::inverseNTT(
-                        self::nttMul(
-                            $ek['a'][$j * $k + $i],
-                            $r[$j]
-                        )
-                    )
+                    self::nttMul($ek['a'][$j * $k + $i], $r[$j])
                 );
             }
+            $u = self::inverseNTT($u);
+            $u = self::polyAdd($u, self::samplePolyCBD($rnd, $k + $i, 2));
             $c .= self::ringCompressAndEncode($u, $du);
         }
 
-        $e2 = self::samplePolyCBD($rnd, $N, 2);
+        $e2 = self::samplePolyCBD($rnd, $k << 1, 2);
         $mu = self::ringDecodeAndDecompress1($m);
 
         $vNTT = ParagonIE_Sodium_Core_MLKem_NttElement::zero();
