@@ -91,7 +91,7 @@ final class ParagonIE_Sodium_Core_MLDSA44
             try {
                 $randomness = random_bytes(32);
             } catch (Exception $e) {
-                throw new SodiumException($e->getMessage(), $e->getCode(), $e);
+                throw new SodiumException($e->getMessage(), (int) $e->getCode(), $e);
             }
         }
         if (ParagonIE_Sodium_Core_Util::strlen($randomness) !== 32) {
