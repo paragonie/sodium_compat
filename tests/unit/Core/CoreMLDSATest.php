@@ -112,16 +112,41 @@ class CoreMLDSATest extends TestCase
         }
     }
 
-    private static function decomposeReference(int $a): array
+    /**
+     * @throws SodiumException
+     */
+    public function testDecompose(): void
     {
-        $low = $a % 190464;
-        if ($low > 95232) {
-            $low -= 190464;
+        foreach ([47616, 130944, 95232, 261888] as $gamma2) {
+            $step = 2 * $gamma2;
+            $inputs = [0, 1, 8380415, 8380416];
+            // Exercise both sides of each centered-remainder boundary, including q - 1.
+            for ($boundary = $gamma2; $boundary < 8380417; $boundary += $step) {
+                foreach ([-1, 0, 1] as $delta) {
+                    $inputs[] = $boundary + $delta;
+                }
+            }
+            foreach ($inputs as $a) {
+                $this->assertSame(
+                    self::decomposeReference($a, $gamma2),
+                    ParagonIE_Sodium_Core_MLDSA_Field::decompose($a, $gamma2),
+                    'gamma2=' . $gamma2 . ', a=' . $a
+                );
+            }
+        }
+    }
+
+    private static function decomposeReference(int $a, int $gamma2 = 95232): array
+    {
+        $step = 2 * $gamma2;
+        $low = $a % $step;
+        if ($low > $gamma2) {
+            $low -= $step;
         }
         if ($a - $low === 8380416) {
             return [0, $low - 1];
         }
-        return [intdiv($a - $low, 190464), $low];
+        return [intdiv($a - $low, $step), $low];
     }
 
     /**
@@ -242,6 +267,7 @@ class CoreMLDSATest extends TestCase
         $expected = PQPolynomialReference::pack($a, $width);
         $poly = new ParagonIE_Sodium_Core_MLDSA_Ring(...$a);
         $packed = ParagonIE_Sodium_Core_MLDSA_Operations::simpleBitPack($poly, $width);
+        $this->assertSame(range(0, 32 * $width - 1), array_keys($packed));
         $this->assertSame($expected, pack('C*', ...$packed));
         $this->assertSame(
             $a,

@@ -913,12 +913,13 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
     /**
      * FIPS 203, Algorithm 7
      *
-     * The matrix seed rho is public, so direct byte conversion is safe here.
+     * The matrix seed rho is public..
+     * @throws SodiumException
      */
     public static function sampleNTT(string $rho, int $ii, int $jj): ParagonIE_Sodium_Core_MLKem_NttElement
     {
         $xof = ParagonIE_Sodium_Core_Keccak::shake128();
-        $xof->absorb($rho . pack('CC', $ii, $jj));
+        $xof->absorb($rho . self::intToChr($ii) . self::intToChr($jj));
         $buf = $xof->squeeze(504);
         $bufLen = 504;
         $bufIdx = 0;
@@ -930,9 +931,9 @@ final class ParagonIE_Sodium_Core_MLKem_Operations extends ParagonIE_Sodium_Core
                 $buf .= $xof->squeeze(168);
                 $bufLen += 168;
             }
-            $middle = ord($buf[$bufIdx + 1]);
-            $d1 = ord($buf[$bufIdx]) | (($middle & 0x0F) << 8);
-            $d2 = ($middle >> 4) | (ord($buf[$bufIdx + 2]) << 4);
+            $middle = self::chrToInt($buf[$bufIdx + 1]);
+            $d1 = self::chrToInt($buf[$bufIdx]) | (($middle & 0x0F) << 8);
+            $d2 = ($middle >> 4) | (self::chrToInt($buf[$bufIdx + 2]) << 4);
             $bufIdx += 3;
 
             if ($d1 < ParagonIE_Sodium_Core_MLKem_FieldElement::Q) {
