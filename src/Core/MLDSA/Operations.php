@@ -106,19 +106,23 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
         int $sign
     ): array {
         $coeffs = $w->toArray();
-        $bytes = array_fill(0, 32 * $width, 0);
+        $bytes = [];
         $mask = (1 << $width) - 1;
         $buffer = 0;
         $bits = 0;
-        $offset = 0;
         // ML-DSA-44 coefficients use at most 18 bits, with up to 7 pending bits.
         // The least significant bits are emitted first.
+        // width, base and sign are public encoding parameters, not coefficients.
         for ($i = 0; $i < 256; ++$i) {
-            $value = ($base + $sign * $coeffs[$i]) & $mask;
+            // This branches, but $sign is a public input:
+            $value = ($sign === 1
+                    ? $base + $coeffs[$i]
+                    : $base - $coeffs[$i]
+                ) & $mask;
             $buffer |= $value << $bits;
             $bits += $width;
             while ($bits >= 8) {
-                $bytes[$offset++] = $buffer & 0xff;
+                $bytes[] = $buffer & 0xff;
                 $buffer >>= 8;
                 $bits -= 8;
             }
@@ -145,7 +149,9 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
                 $buffer |= ($bytes[$offset++] & 0xff) << $bits;
                 $bits += 8;
             }
-            $coeffs[$i] = $base + $sign * ($buffer & $mask);
+            // The branch selects a public encoding format; it does not inspect a coefficient.
+            $value = $buffer & $mask;
+            $coeffs[$i] = $sign === 1 ? $base + $value : $base - $value;
             $buffer >>= $width;
             $bits -= $width;
         }
@@ -336,7 +342,7 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     /**
      * FIPS 204, Algorithm 30
      *
-     * The matrix seed is public, so direct byte conversion is safe here.
+     * The matrix seed is public. Keep byte conversion through the shared helper.
      *
      * @throws SodiumException
      */
@@ -354,9 +360,9 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
                     $buf .= $ctx->squeeze(168);
                     $bufLen += 168;
                 }
-                $tmp = ord($buf[$bufIdx])
-                    | (ord($buf[$bufIdx + 1]) << 8)
-                    | ((ord($buf[$bufIdx + 2]) & 0x7f) << 16);
+                $tmp = ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx])
+                    | (ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx + 1]) << 8)
+                    | ((ParagonIE_Sodium_Core_Util::chrToInt($buf[$bufIdx + 2]) & 0x7f) << 16);
                 $bufIdx += 3;
             } while ($tmp >= ParagonIE_Sodium_Core_MLDSA_Field::Q);
             $a_hat[$j] = $tmp;
@@ -555,7 +561,9 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
         for ($len = 1; $len < 256; $len <<= 1) {
             for ($start = 0; $start < 256; $start += $len << 1) {
                 // ZETAS[1..255] are nonzero field elements.
-                $z = $q - self::ZETAS[--$m];
+                --$m;
+                /** @var int<1, 255> $m */
+                $z = $q - self::ZETAS[$m];
                 $end = $start + $len;
                 for ($j = $start; $j < $end; ++$j) {
                     $jl = $j + $len;
