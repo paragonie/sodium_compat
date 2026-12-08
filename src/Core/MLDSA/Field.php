@@ -8,8 +8,6 @@ final class ParagonIE_Sodium_Core_MLDSA_Field
 {
     public const Q = 8380417;
     public const D = 13;
-    const MU_LO  = 1836545;  // 2201172575745 & 0x1FFFFF
-    const MU_MID = 1049600;  // (2201172575745 >> 21) & 0x1FFFFF
 
     public static function newFromSymmetric(int $x): int
     {
@@ -19,10 +17,8 @@ final class ParagonIE_Sodium_Core_MLDSA_Field
 
     public static function reduceOnce(int $r): int
     {
-        $r1 = $r - self::Q;
-        $correction = ((self::Q - $r - 1) >> 63) & 1;
-        $mask = -$correction;
-        return $r ^ ($mask & ($r ^ $r1));
+        $r -= self::Q;
+        return $r + (($r >> 63) & self::Q);
     }
 
     public static function add(int $a, int $b): int
@@ -44,27 +40,17 @@ final class ParagonIE_Sodium_Core_MLDSA_Field
     {
         $x = $a * $b;
 
-        // Inlined Barrett reduction: hi = mul64hi($x, MU)
-        // MU_HI is 0, so all $x_i * MU_HI and MU_HI * $x_i terms vanish.
-        $x0 = $x & 0x1FFFFF;
-        $x1 = ($x >> 21) & 0x1FFFFF;
-        $x2 = ($x >> 42) & 0x3FFFFF;
-
-        $c0 = $x0 * self::MU_LO;
-        $c1 = $x0 * self::MU_MID + $x1 * self::MU_LO;
-        $c2 = $x1 * self::MU_MID + $x2 * self::MU_LO;
-        $c3 = $x2 * self::MU_MID;
-        // c4 = 0 (all terms involve MU_HI)
-
-        $c1 += $c0 >> 21;
-        $c2 += $c1 >> 21;
-        $c3 += $c2 >> 21;
-
-        $hi = (($c3 & 0x1FFFFF) >> 1) + (($c3 >> 21) << 20);
-
-        // Barrett approximation: hi <= floor(x/Q), off by at most 1. Therefore, r is in [0, 2Q).
-        // One reduceOnce is sufficient to remain in [0, Q).
-        return self::reduceOnce($x - $hi * self::Q);
+        // For field elements, 0 <= x < Q^2 < 2^46.
+        // Split x into two 23-bit limbs to compute floor(x * mu / 2^46)
+        // using products that fit in a signed 64-bit integer.
+        // mu = floor(2^46 / Q).
+        $mu = 8396807;
+        $lo = $x & 0x7fffff;
+        $hi = $x >> 23;
+        $quotient = (($hi * $mu) + (($lo * $mu) >> 23)) >> 23;
+        // The reciprocal approximation understates x / Q by at most x / 2^46 < 1.
+        // The remainder is therefore in [0, 2Q).
+        return self::reduceOnce($x - $quotient * self::Q);
     }
 
     /**
