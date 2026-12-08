@@ -57,45 +57,77 @@ abstract class ParagonIE_Sodium_Core_Salsa20 extends ParagonIE_Sodium_Core_Util
         $j14 = $x14 = self::load_4(self::substr($k, 28, 4));
 
         for ($i = self::ROUNDS; $i > 0; $i -= 2) {
-            $x4 ^= self::rotate($x0 + $x12, 7);
-            $x8 ^= self::rotate($x4 + $x0, 9);
-            $x12 ^= self::rotate($x8 + $x4, 13);
-            $x0 ^= self::rotate($x12 + $x8, 18);
+            $sum = ($x0 + $x12) & 0xffffffff;
+            $x4 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x4 + $x0) & 0xffffffff;
+            $x8 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x8 + $x4) & 0xffffffff;
+            $x12 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x12 + $x8) & 0xffffffff;
+            $x0 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x9 ^= self::rotate($x5 + $x1, 7);
-            $x13 ^= self::rotate($x9 + $x5, 9);
-            $x1 ^= self::rotate($x13 + $x9, 13);
-            $x5 ^= self::rotate($x1 + $x13, 18);
+            $sum = ($x5 + $x1) & 0xffffffff;
+            $x9 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x9 + $x5) & 0xffffffff;
+            $x13 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x13 + $x9) & 0xffffffff;
+            $x1 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x1 + $x13) & 0xffffffff;
+            $x5 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x14 ^= self::rotate($x10 + $x6, 7);
-            $x2 ^= self::rotate($x14 + $x10, 9);
-            $x6 ^= self::rotate($x2 + $x14, 13);
-            $x10 ^= self::rotate($x6 + $x2, 18);
+            $sum = ($x10 + $x6) & 0xffffffff;
+            $x14 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x14 + $x10) & 0xffffffff;
+            $x2 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x2 + $x14) & 0xffffffff;
+            $x6 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x6 + $x2) & 0xffffffff;
+            $x10 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x3 ^= self::rotate($x15 + $x11, 7);
-            $x7 ^= self::rotate($x3 + $x15, 9);
-            $x11 ^= self::rotate($x7 + $x3, 13);
-            $x15 ^= self::rotate($x11 + $x7, 18);
+            $sum = ($x15 + $x11) & 0xffffffff;
+            $x3 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x3 + $x15) & 0xffffffff;
+            $x7 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x7 + $x3) & 0xffffffff;
+            $x11 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x11 + $x7) & 0xffffffff;
+            $x15 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x1 ^= self::rotate($x0 + $x3, 7);
-            $x2 ^= self::rotate($x1 + $x0, 9);
-            $x3 ^= self::rotate($x2 + $x1, 13);
-            $x0 ^= self::rotate($x3 + $x2, 18);
+            $sum = ($x0 + $x3) & 0xffffffff;
+            $x1 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x1 + $x0) & 0xffffffff;
+            $x2 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x2 + $x1) & 0xffffffff;
+            $x3 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x3 + $x2) & 0xffffffff;
+            $x0 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x6 ^= self::rotate($x5 + $x4, 7);
-            $x7 ^= self::rotate($x6 + $x5, 9);
-            $x4 ^= self::rotate($x7 + $x6, 13);
-            $x5 ^= self::rotate($x4 + $x7, 18);
+            $sum = ($x5 + $x4) & 0xffffffff;
+            $x6 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x6 + $x5) & 0xffffffff;
+            $x7 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x7 + $x6) & 0xffffffff;
+            $x4 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x4 + $x7) & 0xffffffff;
+            $x5 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x11 ^= self::rotate($x10 + $x9, 7);
-            $x8 ^= self::rotate($x11 + $x10, 9);
-            $x9 ^= self::rotate($x8 + $x11, 13);
-            $x10 ^= self::rotate($x9 + $x8, 18);
+            $sum = ($x10 + $x9) & 0xffffffff;
+            $x11 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x11 + $x10) & 0xffffffff;
+            $x8 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x8 + $x11) & 0xffffffff;
+            $x9 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x9 + $x8) & 0xffffffff;
+            $x10 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
 
-            $x12 ^= self::rotate($x15 + $x14, 7);
-            $x13 ^= self::rotate($x12 + $x15, 9);
-            $x14 ^= self::rotate($x13 + $x12, 13);
-            $x15 ^= self::rotate($x14 + $x13, 18);
+            $sum = ($x15 + $x14) & 0xffffffff;
+            $x12 ^= (($sum << 7) & 0xffffffff) | ($sum >> 25);
+            $sum = ($x12 + $x15) & 0xffffffff;
+            $x13 ^= (($sum << 9) & 0xffffffff) | ($sum >> 23);
+            $sum = ($x13 + $x12) & 0xffffffff;
+            $x14 ^= (($sum << 13) & 0xffffffff) | ($sum >> 19);
+            $sum = ($x14 + $x13) & 0xffffffff;
+            $x15 ^= (($sum << 18) & 0xffffffff) | ($sum >> 14);
         }
 
         $x0  += $j0;
@@ -115,22 +147,11 @@ abstract class ParagonIE_Sodium_Core_Salsa20 extends ParagonIE_Sodium_Core_Util
         $x14 += $j14;
         $x15 += $j15;
 
-        return self::store32_le($x0) .
-            self::store32_le($x1) .
-            self::store32_le($x2) .
-            self::store32_le($x3) .
-            self::store32_le($x4) .
-            self::store32_le($x5) .
-            self::store32_le($x6) .
-            self::store32_le($x7) .
-            self::store32_le($x8) .
-            self::store32_le($x9) .
-            self::store32_le($x10) .
-            self::store32_le($x11) .
-            self::store32_le($x12) .
-            self::store32_le($x13) .
-            self::store32_le($x14) .
-            self::store32_le($x15);
+        return pack(
+            'V16',
+            $x0, $x1, $x2, $x3, $x4, $x5, $x6, $x7,
+            $x8, $x9, $x10, $x11, $x12, $x13, $x14, $x15
+        );
     }
 
     /**
@@ -153,22 +174,16 @@ abstract class ParagonIE_Sodium_Core_Salsa20 extends ParagonIE_Sodium_Core_Util
             throw new RangeException('Key must be 32 bytes long');
         }
         $kcopy = $key;
-        $in = self::substr($nonce, 0, 8) . str_repeat("\0", 8);
+        $prefix = self::substr($nonce, 0, 8);
+        $counter = 0;
         $c = '';
         while ($len >= 64) {
-            $c .= self::core_salsa20($in, $kcopy);
-            $u = 1;
-            // Internal counter.
-            for ($i = 8; $i < 16; ++$i) {
-                $u += self::chrToInt($in[$i]);
-                $in[$i] = self::intToChr($u & 0xff);
-                $u >>= 8;
-            }
+            $c .= self::core_salsa20($prefix . pack('P', $counter++), $kcopy);
             $len -= 64;
         }
         if ($len > 0) {
             $c .= self::substr(
-                self::core_salsa20($in, $kcopy),
+                self::core_salsa20($prefix . pack('P', $counter), $kcopy),
                 0,
                 $len
             );
@@ -205,35 +220,20 @@ abstract class ParagonIE_Sodium_Core_Salsa20 extends ParagonIE_Sodium_Core_Util
             return '';
         }
         $kcopy = self::substr($k, 0, 32);
-        $in = self::substr($n, 0, 8);
-        // Initialize the counter
-        $in .= ParagonIE_Sodium_Core_Util::store64_le($ic);
+        $nonce = self::substr($n, 0, 8);
+        $low = $ic & 0xffffffff;
+        $high = ($ic >> 32) & 0xffffffff;
 
         $c = '';
-        while ($mlen >= 64) {
-            $block = self::core_salsa20($in, $kcopy);
-            $c .= self::xorStrings(
-                self::substr($m, 0, 64),
-                self::substr($block, 0, 64)
-            );
-            $u = 1;
-            for ($i = 8; $i < 16; ++$i) {
-                $u += self::chrToInt($in[$i]);
-                $in[$i] = self::intToChr($u & 0xff);
-                $u >>= 8;
-            }
-
-            $mlen -= 64;
-            $m = self::substr($m, 64);
-        }
-
-        if ($mlen) {
-            $block = self::core_salsa20($in, $kcopy);
-            $c .= self::xorStrings(
-                self::substr($m, 0, $mlen),
-                self::substr($block, 0, $mlen)
-            );
-        }
+        $offset = 0;
+        do {
+            $block = self::core_salsa20($nonce . pack('V2', $low, $high), $kcopy);
+            // String XOR stops at the end of the final partial block.
+            $c .= $block ^ self::substr($m, $offset, 64);
+            $low = ($low + 1) & 0xffffffff;
+            $high = ($high + (int) ($low === 0)) & 0xffffffff;
+            $offset += 64;
+        } while ($offset < $mlen);
         try {
             ParagonIE_Sodium_Compat::memzero($block);
             ParagonIE_Sodium_Compat::memzero($kcopy);
