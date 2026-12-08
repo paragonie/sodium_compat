@@ -1,6 +1,7 @@
 name: Mutation Testing
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - v*
@@ -13,13 +14,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  psalm:
-    name: Infection on PHP ${{ matrix.php-versions }}
+  mutation:
+    name: Infection on PHP ${{ matrix.php-versions }} (shard ${{ matrix.shard }}/8)
     runs-on: ${{ matrix.operating-system }}
+    timeout-minutes: 360
     strategy:
+      fail-fast: false
       matrix:
         operating-system: ['ubuntu-latest']
         php-versions: ['8.4']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -39,8 +43,37 @@ jobs:
       - name: Make Pedantic
         run: echo 'define("DO_PEDANTIC_TEST", true);' >> autoload-phpunit.php
 
-      - name: Mutation Tests
-        run: composer mutation-test
+      - name: Select mutation shard
+        id: shard
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: '8'
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
 
-      - name: Print the mutation.log file for easy copy/paste from GitHub Actions
+          count = int(os.environ['SHARD_COUNT'])
+          shards = [[] for _ in range(count)]
+          sizes = [0] * count
+          files = sorted(Path('src').rglob('*.php'), key=lambda path: (-path.stat().st_size, path.as_posix()))
+          for path in files:
+              index = min(range(count), key=lambda i: (sizes[i], i))
+              shards[index].append(path.as_posix())
+              sizes[index] += path.stat().st_size
+
+          selected = shards[int(os.environ['SHARD']) - 1]
+          if not selected:
+              raise SystemExit('Mutation shard has no source files')
+          print('\n'.join(selected))
+          Path('mutation-shard.txt').write_text('\n'.join(selected) + '\n')
+
+      - name: Mutation Tests
+        shell: bash
+        run: |
+          mapfile -t paths < mutation-shard.txt
+          composer mutation-test -- "${paths[@]}"
+
+      - name: Print the infection.log file for easy copy/paste from GitHub Actions
+        if: ${{ always() && steps.shard.outcome == 'success' }}
         run: cat infection.log
