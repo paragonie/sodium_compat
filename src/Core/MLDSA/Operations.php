@@ -523,16 +523,21 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function ntt(ParagonIE_Sodium_Core_MLDSA_Ring $w): ParagonIE_Sodium_Core_MLDSA_Ntt
     {
         $c = $w->toArray();
+        $q = ParagonIE_Sodium_Core_MLDSA_Field::Q;
         $m = 0;
         for ($len = 128; $len >= 1; $len >>= 1) {
             for ($start = 0; $start < 256; $start += $len << 1) {
-                ++$m;
-                $z = self::ZETAS[$m];
-                for ($j = $start; $j < $start + $len; $j++) {
+                $z = self::ZETAS[++$m];
+                $end = $start + $len;
+                for ($j = $start; $j < $end; ++$j) {
                     $jl = $j + $len;
                     $t = ParagonIE_Sodium_Core_MLDSA_Field::mul($c[$jl], $z);
-                    $c[$jl] = ParagonIE_Sodium_Core_MLDSA_Field::sub($c[$j], $t);
-                    $c[$j] = ParagonIE_Sodium_Core_MLDSA_Field::add($c[$j], $t);
+                    $u = $c[$j];
+                    // Restore the canonical representative with a masked add-back.
+                    $diff = $u - $t;
+                    $sum = $u + $t - $q;
+                    $c[$jl] = $diff + (($diff >> 63) & $q);
+                    $c[$j] = $sum + (($sum >> 63) & $q);
                 }
             }
         }
@@ -545,25 +550,21 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function inverseNtt(ParagonIE_Sodium_Core_MLDSA_Ntt $wh): ParagonIE_Sodium_Core_MLDSA_Ring
     {
         $c = $wh->toArray();
+        $q = ParagonIE_Sodium_Core_MLDSA_Field::Q;
         $m = 256;
         for ($len = 1; $len < 256; $len <<= 1) {
             for ($start = 0; $start < 256; $start += $len << 1) {
-                --$m;
-                /** @var int<0, 255> $m */
-                $z = ParagonIE_Sodium_Core_MLDSA_Field::reduceOnce(
-                    ParagonIE_Sodium_Core_MLDSA_Field::Q - self::ZETAS[$m]
-                );
-                for ($j = $start; $j < $start + $len; $j++) {
+                // ZETAS[1..255] are nonzero field elements.
+                $z = $q - self::ZETAS[--$m];
+                $end = $start + $len;
+                for ($j = $start; $j < $end; ++$j) {
                     $jl = $j + $len;
-                    $t = $c[$j];
-                    $c[$j] = ParagonIE_Sodium_Core_MLDSA_Field::add(
-                        $t,
-                        $c[$jl]
-                    );
-                    $c[$jl] = ParagonIE_Sodium_Core_MLDSA_Field::mul(
-                        $z,
-                        ParagonIE_Sodium_Core_MLDSA_Field::sub($t, $c[$jl])
-                    );
+                    $u = $c[$j];
+                    $v = $c[$jl];
+                    $diff = $u - $v;
+                    $sum = $u + $v - $q;
+                    $c[$j] = $sum + (($sum >> 63) & $q);
+                    $c[$jl] = ParagonIE_Sodium_Core_MLDSA_Field::mul($z, $diff + (($diff >> 63) & $q));
                 }
             }
         }
@@ -580,8 +581,8 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function nttVec(array $rings): array
     {
         $v = [];
-        for ($i = 0; $i < count($rings); ++$i) {
-            $v[$i] = self::ntt($rings[$i]);
+        foreach ($rings as $ring) {
+            $v[] = self::ntt($ring);
         }
         return $v;
     }
@@ -593,8 +594,8 @@ final class ParagonIE_Sodium_Core_MLDSA_Operations
     public static function invNttVec(array $vectors): array
     {
         $r = [];
-        for ($i = 0; $i < count($vectors); ++$i) {
-            $r[$i] = self::inverseNtt($vectors[$i]);
+        foreach ($vectors as $vector) {
+            $r[] = self::inverseNtt($vector);
         }
         return $r;
     }
