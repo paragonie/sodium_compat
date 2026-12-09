@@ -193,6 +193,28 @@ abstract class ParagonIE_Sodium_Core_Util
         $c_acc = 0;
         $hex_len = self::strlen($hexString);
         $state = 0;
+        if ($ignore === '' && ($hex_len & 3) === 0) {
+            for ($offset = 0; $offset < $hex_len; $offset += 4) {
+                /** @var int $word */
+                $word = unpack('V', $hexString, $offset)[1];
+                // Keep each byte lane independent during the alphabet checks.
+                $decimal = ($word & 0x7f7f7f7f) ^ 0x30303030;
+                $letters = ($word & 0x5f5f5f5f) | 0x80808080;
+                $isDecimal = 0x80808080 ^ ((($decimal | 0x80808080) - 0x0a0a0a0a) & 0x80808080);
+                $isAlpha = (($letters - 0x41414141) ^ ($letters - 0x47474747)) & 0x80808080;
+                if (((($isDecimal | $isAlpha) ^ 0x80808080) | ($word & 0x80808080)) !== 0) {
+                    throw new SodiumException('hex2bin() only expects hexadecimal characters');
+                }
+                $nibbles = (($isDecimal - ($isDecimal >> 7)) & $decimal)
+                    | (($isAlpha - ($isAlpha >> 7)) & ($letters - 0x37373737));
+                $bin .= pack(
+                    'v',
+                    (($nibbles & 0x0f) << 4) | (($nibbles >> 8) & 0x0f)
+                    | (($nibbles >> 4) & 0xf000) | (($nibbles >> 16) & 0x0f00)
+                );
+            }
+            return $bin;
+        }
         $chunk = unpack('C*', $hexString);
         while ($hex_pos < $hex_len) {
             ++$hex_pos;
