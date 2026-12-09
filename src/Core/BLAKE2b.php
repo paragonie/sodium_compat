@@ -89,6 +89,10 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
      */
     protected static function add64($x, $y)
     {
+        if (PHP_INT_SIZE === 8) {
+            $low = $x[1] + $y[1];
+            return self::new64($x[0] + $y[0] + ($low >> 32), $low);
+        }
         if (PHP_INT_SIZE === 4) {
             throw new SodiumException("Error, use 32-bit");
         }
@@ -350,14 +354,14 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
         $v[15] = self::xor64($ctx[2][1], self::$iv[7]);
 
         for ($r = 0; $r < 12; ++$r) {
-            $v = self::G($r, 0, 0, 4, 8, 12, $v, $m);
-            $v = self::G($r, 1, 1, 5, 9, 13, $v, $m);
-            $v = self::G($r, 2, 2, 6, 10, 14, $v, $m);
-            $v = self::G($r, 3, 3, 7, 11, 15, $v, $m);
-            $v = self::G($r, 4, 0, 5, 10, 15, $v, $m);
-            $v = self::G($r, 5, 1, 6, 11, 12, $v, $m);
-            $v = self::G($r, 6, 2, 7, 8, 13, $v, $m);
-            $v = self::G($r, 7, 3, 4, 9, 14, $v, $m);
+            self::G($r, 0, 0, 4, 8, 12, $v, $m);
+            self::G($r, 1, 1, 5, 9, 13, $v, $m);
+            self::G($r, 2, 2, 6, 10, 14, $v, $m);
+            self::G($r, 3, 3, 7, 11, 15, $v, $m);
+            self::G($r, 4, 0, 5, 10, 15, $v, $m);
+            self::G($r, 5, 1, 6, 11, 12, $v, $m);
+            self::G($r, 6, 2, 7, 8, 13, $v, $m);
+            self::G($r, 7, 3, 4, 9, 14, $v, $m);
         }
 
         for ($i = 8; $i--;) {
@@ -386,6 +390,44 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
      */
     public static function G($r, $i, $a, $b, $c, $d, SplFixedArray $v, SplFixedArray $m)
     {
+        if (PHP_INT_SIZE === 8) {
+            // Keep the working words packed until the end of the G round.
+            $aWord = ($v[$a][0] << 32) | $v[$a][1];
+            $bWord = ($v[$b][0] << 32) | $v[$b][1];
+            $cWord = ($v[$c][0] << 32) | $v[$c][1];
+            $dWord = ($v[$d][0] << 32) | $v[$d][1];
+
+            // Add the halves separately to carry without overflowing a PHP integer.
+            $messageWord = $m[self::$sigma[$r][$i << 1]];
+            $low = ($aWord & 0xffffffff) + ($bWord & 0xffffffff) + $messageWord[1];
+            $aWord = ((($aWord >> 32) + ($bWord >> 32) + $messageWord[0] + ($low >> 32)) << 32)
+                | ($low & 0xffffffff);
+            $word = $dWord ^ $aWord;
+            $dWord = ($word << 32) | (($word >> 32) & 0xffffffff);
+            $low = ($cWord & 0xffffffff) + ($dWord & 0xffffffff);
+            $cWord = ((($cWord >> 32) + ($dWord >> 32) + ($low >> 32)) << 32)
+                | ($low & 0xffffffff);
+            $word = $bWord ^ $cWord;
+            $bWord = ($word << 40) | (($word >> 24) & 0xffffffffff);
+
+            $messageWord = $m[self::$sigma[$r][($i << 1) + 1]];
+            $low = ($aWord & 0xffffffff) + ($bWord & 0xffffffff) + $messageWord[1];
+            $aWord = ((($aWord >> 32) + ($bWord >> 32) + $messageWord[0] + ($low >> 32)) << 32)
+                | ($low & 0xffffffff);
+            $word = $dWord ^ $aWord;
+            $dWord = ($word << 48) | (($word >> 16) & 0xffffffffffff);
+            $low = ($cWord & 0xffffffff) + ($dWord & 0xffffffff);
+            $cWord = ((($cWord >> 32) + ($dWord >> 32) + ($low >> 32)) << 32)
+                | ($low & 0xffffffff);
+            $word = $bWord ^ $cWord;
+            $bWord = ($word << 1) | (($word >> 63) & 0x1);
+
+            $v[$a] = self::new64($aWord >> 32, $aWord);
+            $v[$b] = self::new64($bWord >> 32, $bWord);
+            $v[$c] = self::new64($cWord >> 32, $cWord);
+            $v[$d] = self::new64($dWord >> 32, $dWord);
+            return $v;
+        }
         $v[$a] = self::add364($v[$a], $v[$b], $m[self::$sigma[$r][$i << 1]]);
         $v[$d] = self::rotr64(self::xor64($v[$d], $v[$a]), 32);
         $v[$c] = self::add64($v[$c], $v[$d]);
@@ -638,7 +680,7 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
     public static function stringToSplFixedArray($str = '')
     {
         $values = unpack('C*', $str);
-        return SplFixedArray::fromArray(array_values($values));
+        return SplFixedArray::fromArray($values, false);
     }
 
     /**

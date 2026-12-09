@@ -433,6 +433,24 @@ class Blake2bTest extends PHPUnit_Framework_TestCase
         }
     }
 
+    public function testLargeUpdateChunkBoundaries()
+    {
+        if (!extension_loaded('sodium') || !function_exists('sodium_crypto_generichash')) {
+            $this->markTestSkipped('Native libsodium provides the independent hash reference');
+        }
+        foreach (array(0, 1, 127, 128, 129, 8191, 8192, 8193, 16384, 16401) as $length) {
+            $message = substr(str_repeat('bounded-input-', 1172), 0, $length);
+            foreach (array('', str_repeat(chr(255), 32)) as $key) {
+                $expected = sodium_crypto_generichash($message, $key, 32);
+                $this->assertSame($expected, ParagonIE_Sodium_Compat::crypto_generichash($message, $key));
+                $context = ParagonIE_Sodium_Compat::crypto_generichash_init($key, 32);
+                ParagonIE_Sodium_Compat::crypto_generichash_update($context, ParagonIE_Sodium_Core_Util::substr($message, 0, 127));
+                ParagonIE_Sodium_Compat::crypto_generichash_update($context, ParagonIE_Sodium_Core_Util::substr($message, 127));
+                $this->assertSame($expected, ParagonIE_Sodium_Compat::crypto_generichash_final($context, 32));
+            }
+        }
+    }
+
     /**
      * @covers ParagonIE_Sodium_Compat::crypto_generichash_init()
      * @covers ParagonIE_Sodium_Compat::crypto_generichash_update()

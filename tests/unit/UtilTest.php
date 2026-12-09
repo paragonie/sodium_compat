@@ -275,6 +275,51 @@ class UtilTest extends PHPUnit_Framework_TestCase
     }
 
 
+    public function testPackedHexLanes()
+    {
+        for ($byte = 0; $byte < 256; ++$byte) {
+            $binary = chr($byte) . chr(255 - $byte);
+            $this->assertSame(bin2hex($binary), ParagonIE_Sodium_Core_Util::bin2hex($binary));
+            $this->assertSame($binary, ParagonIE_Sodium_Core_Util::hex2bin(strtoupper(bin2hex($binary))));
+            $this->assertSame(bin2hex($binary[0]), ParagonIE_Sodium_Core_Util::bin2hex($binary[0]));
+            for ($lane = 0; $lane < 4; ++$lane) {
+                $hex = '0000';
+                $hex[$lane] = chr($byte);
+                if (strpos('0123456789abcdefABCDEF', chr($byte)) !== false) {
+                    $this->assertSame(pack('H*', $hex), ParagonIE_Sodium_Core_Util::hex2bin($hex));
+                } else {
+                    try {
+                        ParagonIE_Sodium_Core_Util::hex2bin($hex);
+                        $this->fail('Accepted an invalid hexadecimal byte in lane ' . $lane);
+                    } catch (RangeException $ex) {
+                        $this->assertTrue(true);
+                    }
+                }
+            }
+        }
+    }
+
+    public function testMaskedMultiplyBounds()
+    {
+        $fastMult = ParagonIE_Sodium_Compat::$fastMult;
+        ParagonIE_Sodium_Compat::$fastMult = false;
+        try {
+            foreach (array(1, 4, 5, 16, 24, 25, 26) as $size) {
+                foreach (array(0, (1 << $size) - 1, 1 << $size, (1 << ($size + 1)) - 1) as $magnitude) {
+                    foreach (array(-13, 0, 13) as $a) {
+                        foreach (array(-$magnitude, $magnitude) as $b) {
+                            $this->assertSame($a * $b, ParagonIE_Sodium_Core_Util::mul($a, $b, $size));
+                        }
+                    }
+                }
+            }
+        } catch (Exception $ex) {
+            ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+            throw $ex;
+        }
+        ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+    }
+
     /**
      * @covers ParagonIE_Sodium_Core_Util::mul()
      */

@@ -23,6 +23,49 @@ class Base64Test extends PHPUnit_Framework_TestCase
         );
     }
 
+    public function testPackedBase64Lanes()
+    {
+        for ($length = 0; $length <= 65; ++$length) {
+            $binary = '';
+            for ($i = 0; $i < $length; ++$i) {
+                $binary .= chr(($i * 67 + $length) & 255);
+            }
+            $encoded = base64_encode($binary);
+            $urlSafe = strtr($encoded, '+/', '-_');
+            $this->assertSame($encoded, ParagonIE_Sodium_Core_Base64_Original::encode($binary));
+            $this->assertSame($urlSafe, ParagonIE_Sodium_Core_Base64_UrlSafe::encode($binary));
+            $this->assertSame($binary, ParagonIE_Sodium_Core_Base64_Original::decode($encoded, true));
+            $this->assertSame($binary, ParagonIE_Sodium_Core_Base64_UrlSafe::decode($urlSafe, true));
+            $this->assertSame($binary, ParagonIE_Sodium_Core_Base64_Original::decode(rtrim($encoded, '=')));
+            $this->assertSame($binary, ParagonIE_Sodium_Core_Base64_UrlSafe::decode(rtrim($urlSafe, '=')));
+        }
+        foreach (array('Original', 'UrlSafe') as $variant) {
+            $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+                . ($variant === 'Original' ? '+/' : '-_');
+            for ($byte = 0; $byte < 256; ++$byte) {
+                for ($lane = 0; $lane < 4; ++$lane) {
+                    $encoded = 'AAAA';
+                    $encoded[$lane] = chr($byte);
+                    $valid = strpos($alphabet, chr($byte)) !== false;
+                    try {
+                        $decoded = $variant === 'Original'
+                            ? ParagonIE_Sodium_Core_Base64_Original::decode($encoded, true)
+                            : ParagonIE_Sodium_Core_Base64_UrlSafe::decode($encoded, true);
+                        // '=' is padding only in the last two positions.
+                        if ($byte === 61 && $lane === 3) {
+                            $this->assertSame($lane === 2 ? "\0" : "\0\0", $decoded);
+                        } else {
+                            $this->assertTrue($valid, 'Accepted byte ' . $byte . ' in lane ' . $lane);
+                            $this->assertSame(base64_decode(strtr($encoded, '-_', '+/'), true), $decoded);
+                        }
+                    } catch (RangeException $ex) {
+                        $this->assertFalse($valid, 'Rejected byte ' . $byte . ' in lane ' . $lane);
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * @dataProvider variants
      * @throws SodiumException
