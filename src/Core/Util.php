@@ -384,10 +384,7 @@ abstract class ParagonIE_Sodium_Core_Util
             return (int) ($a * $b);
         }
 
-        static $defaultSize = null;
-        if (!$defaultSize) {
-            $defaultSize = (PHP_INT_SIZE << 3) - 1;
-        }
+        $defaultSize = (PHP_INT_SIZE << 3) - 1;
         if ($size < 1) {
             $size = $defaultSize;
         }
@@ -401,7 +398,7 @@ abstract class ParagonIE_Sodium_Core_Util
          * -1 in binary looks like 0x1111 ... 1111
          *  0 in binary looks like 0x0000 ... 0000
          */
-        $mask = -(($b >> ($defaultSize)) & 1);
+        $mask = $b >> $defaultSize;
 
         /**
          * Ensure $b is a positive integer, without creating
@@ -417,10 +414,9 @@ abstract class ParagonIE_Sodium_Core_Util
          * This loop always runs 32 times when PHP_INT_SIZE is 4.
          * This loop always runs 64 times when PHP_INT_SIZE is 8.
          */
+        // Accumulate the product from the most significant selected bit.
         for ($i = $size; $i >= 0; --$i) {
-            $c += ($a & -($b & 1));
-            $a <<= 1;
-            $b >>= 1;
+            $c = ($c << 1) + ($a & -(($b >> $i) & 1));
         }
         $c = (int) @($c & -1);
 
