@@ -847,6 +847,121 @@ class Curve25519Test extends PHPUnit_Framework_TestCase
         $this->assertEquals($expected, $h);
     }
 
+    public static function magnitudeProvider()
+    {
+        return array(
+            array(0),
+            array((1 << 24) - 1),
+            array(1 << 24),
+            array((1 << 25) - 1),
+            array(1 << 25),
+            array((1 << 26) - 1),
+            array(1 << 26),
+            array((1 << 27) - 1),
+        );
+    }
+
+    /**
+     * @dataProvider magnitudeProvider
+     * @covers ParagonIE_Sodium_Core_Curve25519::fe_sq
+     * @covers ParagonIE_Sodium_Core_Curve25519::fe_sq2
+     * @covers ParagonIE_Sodium_Core_Curve25519::fe_mul
+     * @covers ParagonIE_Sodium_Core_X25519::fe_mul121666
+     */
+    public function testFeSquaringOperandBounds($magnitude)
+    {
+        if (PHP_INT_SIZE === 4) {
+            $this->markTestSkipped('Not on 32-bit');
+        }
+        $fastMult = ParagonIE_Sodium_Compat::$fastMult;
+        try {
+            $constant = new ParagonIE_Sodium_Core_Curve25519_Fe(121666);
+            // Exercise each limb, including bits dropped by the old mul() limits.
+            foreach (array(1, -1) as $sign) {
+                for ($limb = 0; $limb < 10; ++$limb) {
+                    if ($magnitude >= (1 << (($limb & 1) ? 26 : 27))) {
+                        continue;
+                    }
+                    $limbs = array_fill(0, 10, 0);
+                    $limbs[$limb] = $sign * $magnitude;
+                    foreach (array(0, 1, 2, 3) as $pattern) {
+                        if ($pattern >= 2 && $limb !== 0) {
+                            continue;
+                        }
+                        if ($pattern === 1) {
+                            $nextLimb = ($limb + 1) % 10;
+                            $nextMagnitude = min($magnitude, (1 << (($nextLimb & 1) ? 26 : 27)) - 1);
+                            $limbs[$nextLimb] = -$sign * $nextMagnitude;
+                        }
+                        if ($pattern >= 2) {
+                            for ($i = 0; $i < 10; ++$i) {
+                                $value = min($magnitude, (1 << (($i & 1) ? 26 : 27)) - 1);
+                                $limbs[$i] = $sign * (($pattern === 2 && ($i & 1)) ? -$value : $value);
+                            }
+                        }
+                        $multiplierLimbs = array();
+                        for ($i = 0; $i < 10; ++$i) {
+                            // A dense second operand exercises every limb pair, including g9's extra headroom.
+                            $value = min($magnitude, (1 << ((($i & 1) && $i !== 9) ? 26 : 27)) - 1);
+                            $gSign = ($pattern & 1) ? -1 : 1;
+                            $multiplierLimbs[$i] = ($pattern >= 2 && ($i & 1)) ? -$gSign * $value : $gSign * $value;
+                        }
+                        $g = ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($multiplierLimbs);
+                        $f = ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($limbs);
+                        ParagonIE_Sodium_Compat::$fastMult = true;
+                        $square = ParagonIE_Sodium_Core_Curve25519::fe_mul(clone $f, clone $f);
+                        $double = ParagonIE_Sodium_Core_Curve25519::fe_add(clone $square, clone $square);
+                        $expected = ParagonIE_Sodium_Core_Curve25519::fe_tobytes($square);
+                        $expectedDouble = ParagonIE_Sodium_Core_Curve25519::fe_tobytes($double);
+                        $product = ParagonIE_Sodium_Core_Curve25519::fe_mul(clone $f, clone $g);
+                        $expected121666 = ParagonIE_Sodium_Core_Curve25519::fe_tobytes(
+                            ParagonIE_Sodium_Core_Curve25519::fe_mul(clone $f, clone $constant)
+                        );
+
+                        ParagonIE_Sodium_Compat::$fastMult = false;
+                        $message = 'limb ' . $limb . ', value ' . ($sign * $magnitude)
+                            . ', pattern ' . $pattern;
+                        $this->assertSame(
+                            $expected,
+                            ParagonIE_Sodium_Core_Curve25519::fe_tobytes(
+                                ParagonIE_Sodium_Core_Curve25519::fe_sq(clone $f)
+                            ),
+                            'fe_sq: ' . $message
+                        );
+                        $this->assertSame(
+                            $expectedDouble,
+                            ParagonIE_Sodium_Core_Curve25519::fe_tobytes(
+                                ParagonIE_Sodium_Core_Curve25519::fe_sq2(clone $f)
+                            ),
+                            'fe_sq2: ' . $message
+                        );
+                        $this->assertEquals(
+                            $square,
+                            ParagonIE_Sodium_Core_Curve25519::fe_mul(clone $f, clone $f),
+                            'fe_mul(f, f): ' . $message
+                        );
+                        $this->assertEquals(
+                            $product,
+                            ParagonIE_Sodium_Core_Curve25519::fe_mul(clone $f, clone $g),
+                            'fe_mul(f, g): ' . $message
+                        );
+                        $this->assertSame(
+                            $expected121666,
+                            ParagonIE_Sodium_Core_Curve25519::fe_tobytes(
+                                ParagonIE_Sodium_Core_X25519::fe_mul121666(clone $f)
+                            ),
+                            'fe_mul121666: ' . $message
+                        );
+                    }
+                }
+            }
+        } catch (Exception $ex) {
+            ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+            throw $ex;
+        }
+        ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+    }
+
     /**
      * @covers ParagonIE_Sodium_Core_Curve25519::fe_mul()
      */
@@ -1006,6 +1121,54 @@ class Curve25519Test extends PHPUnit_Framework_TestCase
 
         $h = ParagonIE_Sodium_Core_Curve25519::fe_mul($f, $g);
         $this->assertEquals($expected, $h);
+
+        // Expected encodings were computed with arbitrary-precision arithmetic modulo 2^255 - 19.
+        $cases = array(
+            array(array(134217727, 67108863, 134217727, 67108863, 134217727, 67108863, 134217727, 67108863, 134217727, 67108863),
+                array(134217727, 67108863, 134217727, 67108863, 134217727, 67108863, 134217727, 67108863, 134217727, 134217727),
+                'e10b00200400180a00801c0040430000c00000ae0100e00400100a00001e0000'),
+            array(array(134217727, -67108863, 134217727, -67108863, 134217727, -67108863, 134217727, -67108863, 134217727, -67108863),
+                array(-134217727, -67108863, -134217727, -67108863, -134217727, -67108863, -134217727, -67108863, -134217727, -134217727),
+                '040a0018fdff27ffffbfe8ffbf06000046ffffa1000030faff6f080080d1ff7f'),
+            array(array(134217727, 67108863, 134217727, 67108863, 134217727, 67108863, 134217727, 67108863, 134217727, 67108863),
+                array(-134217727, 67108863, -134217727, 67108863, -134217727, 67108863, -134217727, 67108863, -134217727, 134217727),
+                'b8090078ffffc7fcffbffbffbff3ffffddffff090000f0feffaf030080f7ff7f'),
+            array(array(134217727, -67108863, 134217727, -67108863, 134217727, -67108863, 134217727, -67108863, 134217727, -67108863),
+                array(134217727, -67108863, 134217727, -67108863, 134217727, -67108863, 134217727, -67108863, 134217727, -134217727),
+                '02150030e5ff3746000052ff3fb80100d4fbfff50900c0e8ff4f31000097ff7f'),
+            array(array(31891053, -58849956, -133325086, -6081189, -88342225, 51123845, -7945776, 42134226, -16868345, -41845447),
+                array(126907929, 23420803, 121650529, -63556399, -89876630, 36116736, -5947027, -15338622, -39697368, -79683399),
+                'eca82f1befeadc60ce9eaeb340232fc00e9ce4899e162d6437a92effbdb7bf04'),
+            array(array(48228457, 468481, -4342555, -3023522, 55020122, -41816035, 126899355, -16981964, 102610922, -5230287),
+                array(19237391, 43076110, -118977855, 16469754, 3360813, 48479799, 100491973, -55839052, 119202816, -59340490),
+                'd33d54e1673fdde8b9e7e1cdc2776c3531430448f19d8687bd497d1b931e0e1c'),
+            array(array(-132936259, -45997480, 96174550, -24115390, 55245138, -1990287, 40602718, -3052045, -78815754, -2137732),
+                array(58727996, -59711725, -9610800, -60833405, -8706015, -19789218, 94129751, 56586796, -56684552, -104154187),
+                'fc0d0cc0a3a86812e142357884c4ddf936567240b8c9952f24bb9433b9d4a37a'),
+            array(array(-46080922, -28986056, -30171056, 36573233, 127015500, -10641900, 21428562, 32449033, -119534254, 12100764),
+                array(-26509782, 59793923, -101469739, -50998556, 91369344, -10524604, -37355366, -20613968, 87076114, 107772828),
+                'bd82225290d574607cc63db5233fcb87a039525a20978a0a9e8b2a7938fe5a06'),
+        );
+        $fastMult = ParagonIE_Sodium_Compat::$fastMult;
+        try {
+            foreach ($cases as $case) {
+                $f = $case[0];
+                $g = $case[1];
+                $expected = $case[2];
+                foreach (array(false, true) as $mode) {
+                    ParagonIE_Sodium_Compat::$fastMult = $mode;
+                    $product = ParagonIE_Sodium_Core_Curve25519::fe_mul(
+                        ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($f),
+                        ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($g)
+                    );
+                    $this->assertSame($expected, bin2hex(ParagonIE_Sodium_Core_Curve25519::fe_tobytes($product)));
+                }
+            }
+        } catch (Exception $ex) {
+            ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+            throw $ex;
+        }
+        ParagonIE_Sodium_Compat::$fastMult = $fastMult;
     }
 
     /**
