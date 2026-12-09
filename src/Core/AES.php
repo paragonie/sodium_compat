@@ -456,6 +456,38 @@ class ParagonIE_Sodium_Core_AES extends ParagonIE_Sodium_Core_Util
      */
     public static function doubleRound($b0, $rk0, $b1, $rk1)
     {
+        if (PHP_INT_SIZE === 8) {
+            if (
+                strlen($b0) < 16 || strlen($b1) < 16
+                || strlen($rk0) < 16 || strlen($rk1) < 16
+            ) {
+                throw new RangeException('Each AES block and round key must have at least 16 bytes.');
+            }
+            /** @var array<int, int> $words */
+            $words = unpack('V4', $b0);
+            $q = ParagonIE_Sodium_Core_AES_Block::init();
+            $q[0] = $words[1];
+            $q[2] = $words[2];
+            $q[4] = $words[3];
+            $q[6] = $words[4];
+
+            /** @var array<int, int> $words */
+            $words = unpack('V4', $b1);
+            $q[1] = $words[1];
+            $q[3] = $words[2];
+            $q[5] = $words[3];
+            $q[7] = $words[4];
+
+            $q->orthogonalize();
+            self::sbox($q);
+            $q->shiftRows();
+            $q->mixColumns();
+            $q->orthogonalize();
+            return array(
+                pack('V4', $q[0], $q[2], $q[4], $q[6]) ^ $rk0,
+                pack('V4', $q[1], $q[3], $q[5], $q[7]) ^ $rk1,
+            );
+        }
         $q = ParagonIE_Sodium_Core_AES_Block::init();
         // First block
         $q[0] = self::load_4(self::substr($b0, 0, 4));

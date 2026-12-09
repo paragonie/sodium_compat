@@ -47,22 +47,26 @@ class ParagonIE_Sodium_Core_ChaCha20 extends ParagonIE_Sodium_Core_Util
         # a = PLUS(a,b); d = ROTATE(XOR(d,a),16);
         /** @var int $a */
         $a = ($a + $b) & 0xffffffff;
-        $d = self::rotate($d ^ $a, 16);
+        $d ^= $a;
+        $d = (($d << 16) & 0xffffffff) | (($d >> 16) & 0xffff);
 
         # c = PLUS(c,d); b = ROTATE(XOR(b,c),12);
         /** @var int $c */
         $c = ($c + $d) & 0xffffffff;
-        $b = self::rotate($b ^ $c, 12);
+        $b ^= $c;
+        $b = (($b << 12) & 0xffffffff) | (($b >> 20) & 0xfff);
 
         # a = PLUS(a,b); d = ROTATE(XOR(d,a), 8);
         /** @var int $a */
         $a = ($a + $b) & 0xffffffff;
-        $d = self::rotate($d ^ $a, 8);
+        $d ^= $a;
+        $d = (($d << 8) & 0xffffffff) | (($d >> 24) & 0xff);
 
         # c = PLUS(c,d); b = ROTATE(XOR(b,c), 7);
         /** @var int $c */
         $c = ($c + $d) & 0xffffffff;
-        $b = self::rotate($b ^ $c, 7);
+        $b ^= $c;
+        $b = (($b << 7) & 0xffffffff) | (($b >> 25) & 0x7f);
         return array((int) $a, (int) $b, (int) $c, (int) $d);
     }
 

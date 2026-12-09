@@ -10,6 +10,69 @@ class Poly1305Test extends PHPUnit_Framework_TestCase
         ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
     }
 
+    public function testBlockBoundariesInBothMultiplyModes()
+    {
+        // Tags computed independently modulo 2^130 - 5, with the standard r clamp.
+        $cases = array(
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 0, '757c838a91989fa6adb4bbc2c9d0d7de'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 1, '898da2a7bbe0f6dbef344b1024899f54'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 15, '81982b01784bcf8f225812c740a9bbea'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 16, 'e7674a452e6206cf12a24ded5612fb76'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 17, '6bb06a431e427e00a345c426036f84a8'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 31, '8d593bd9685d3052b45fd32f6ace1520'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 32, '51a3c37c41ef9f2067c8d8d5ade37e9a'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 33, '8b930253dfd7f5bb8f27b4619ba7a83f'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 63, 'f653ca4995605c48ce1da17408fbc378'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 64, '6adb1938460fcaf91b7744d224d3fae3'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 65, '5ffc9511a82a96edbc44e0c7a0052007'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 257, '859554b9b8a35ec97b7b0ae7f3dc68c8'),
+            array('050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7de', 1024, 'd4a48c9cd2bb5641d8a598aefbf936c2'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 0, 'ffffffffffffffffffffffffffffffff'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 1, '12ffff0f0cfcff0f0cfcff0f0cfcff0f'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 15, 'b5ea22b8e7c3a4e2ba3fc5ab2c5e8f1a'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 16, 'f02a77521c01f679ec7913405b95daaf'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 17, 'f9a28c166c77f8d000c0c8f5059f4dd5'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 31, 'dd73b0752756ab4813bb2ba3aceb814c'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 32, '19b545ed90c780f8b5654a9491d8f20b'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 33, '00561fadcc35ae1a64c308b9fa53a150'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 63, 'b9e850d27eab34e2dfe5a7504fc1a5b9'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 64, 'cccecfc19009e0b657c84b46660e47b9'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 65, '5fce834e035f468cc1f57a49a3f4a322'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 257, '58837028351e9a9962bef5cf08c7c1bb'),
+            array('ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 1024, 'b362d3aa992bc25a776b312a8c1fafc3'),
+        );
+        $fastMult = ParagonIE_Sodium_Compat::$fastMult;
+        try {
+            foreach ($cases as $case) {
+                $key = ParagonIE_Sodium_Core_Util::hex2bin($case[0]);
+                $length = $case[1];
+                $message = '';
+                for ($i = 0; $i < $length; ++$i) {
+                    $message .= chr(($i * 29 + $length) & 255);
+                }
+                foreach (array(false, true) as $mode) {
+                    ParagonIE_Sodium_Compat::$fastMult = $mode;
+                    $state = PHP_INT_SIZE === 4
+                        ? new ParagonIE_Sodium_Core32_Poly1305_State($key)
+                        : new ParagonIE_Sodium_Core_Poly1305_State($key);
+                    $state->update($message);
+                    $this->assertSame($case[2], bin2hex($state->finish()));
+                    $state = PHP_INT_SIZE === 4
+                        ? new ParagonIE_Sodium_Core32_Poly1305_State($key)
+                        : new ParagonIE_Sodium_Core_Poly1305_State($key);
+                    for ($offset = 0; $offset < $length; $offset += 13) {
+                        $state->update(substr($message, $offset, 13));
+                    }
+                    $this->assertSame($case[2], bin2hex($state->finish()));
+                }
+            }
+        } catch (Exception $ex) {
+            ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+            throw $ex;
+        }
+        ParagonIE_Sodium_Compat::$fastMult = $fastMult;
+    }
+
     /**
      * @covers ParagonIE_Sodium_Core_Poly1305::onetimeauth()
      * @ref https://tools.ietf.org/html/draft-agl-tls-chacha20poly1305-04#page-12

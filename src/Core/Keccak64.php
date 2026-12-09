@@ -208,14 +208,14 @@ class ParagonIE_Sodium_Core_Keccak64 extends ParagonIE_Sodium_Core_Util
             $this->permute();
         }
         $this->hasOutputBlock = true;
-        $block = '';
-        $words = $this->rate >> 3;
-        for ($i = 0; $i < $words; $i++) {
-            /** @var string $packed */
-            $packed = pack('V2', $this->state[$i] & 0xffffffff, ($this->state[$i] >> 32) & 0xffffffff);
-            $block .= $packed;
+        // Pack the complete output block once, using the portable little-endian word format.
+        $words = array('V*');
+        $count = $this->rate >> 3;
+        for ($i = 0; $i < $count; ++$i) {
+            $words[] = $this->state[$i] & 0xffffffff;
+            $words[] = ($this->state[$i] >> 32) & 0xffffffff;
         }
-        return $block;
+        return call_user_func_array('pack', $words);
     }
 
     /**

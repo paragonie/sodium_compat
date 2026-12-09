@@ -701,12 +701,9 @@ abstract class ParagonIE_Sodium_Crypto
             }
         }
 
-        /** @var SplFixedArray $in */
-        $in = ParagonIE_Sodium_Core_BLAKE2b::stringToSplFixedArray($message);
-
         /** @var SplFixedArray $ctx */
         $ctx = ParagonIE_Sodium_Core_BLAKE2b::init($k, $outlen);
-        ParagonIE_Sodium_Core_BLAKE2b::update($ctx, $in, $in->count());
+        self::generichashUpdateChunks($ctx, $message);
 
         /** @var SplFixedArray $out */
         $out = new SplFixedArray($outlen);
@@ -843,12 +840,26 @@ abstract class ParagonIE_Sodium_Crypto
         /** @var SplFixedArray $context */
         $context = ParagonIE_Sodium_Core_BLAKE2b::stringToContext($ctx);
 
-        /** @var SplFixedArray $in */
-        $in = ParagonIE_Sodium_Core_BLAKE2b::stringToSplFixedArray($message);
-
-        ParagonIE_Sodium_Core_BLAKE2b::update($context, $in, $in->count());
+        self::generichashUpdateChunks($context, $message);
 
         return ParagonIE_Sodium_Core_BLAKE2b::contextToString($context);
+    }
+
+    /**
+     * @param SplFixedArray $context
+     * @param string $message
+     * @return void
+     */
+    private static function generichashUpdateChunks(SplFixedArray $context, $message)
+    {
+        // Convert a bounded chunk to byte integers at a time.
+        $length = strlen($message);
+        for ($offset = 0; $offset < $length; $offset += 8192) {
+            $chunk = $length <= 8192 ? $message : substr($message, $offset, 8192);
+            $input = ParagonIE_Sodium_Core_BLAKE2b::stringToSplFixedArray($chunk);
+            ParagonIE_Sodium_Core_BLAKE2b::update($context, $input, $input->count());
+            unset($input);
+        }
     }
 
     /**

@@ -74,6 +74,25 @@ abstract class ParagonIE_Sodium_Core_Util
             throw new TypeError('Argument 1 must be a string, ' . gettype($binaryString) . ' given.');
         }
 
+        if (PHP_INT_SIZE === 8) {
+            $hex = '';
+            $len = self::strlen($binaryString);
+            for ($i = 0; $i < $len; $i += 2) {
+                $hasPair = $i + 1 < $len;
+                /** @var int $word */
+                $chunk = PHP_VERSION_ID >= 70100
+                    ? unpack($hasPair ? 'v' : 'C', $binaryString, $i)
+                    : unpack($hasPair ? 'v' : 'C', self::substr($binaryString, $i, $hasPair ? 2 : 1));
+                $word = $chunk[1];
+                $nibbles = (($word & 0x00f0) >> 4) | (($word & 0x000f) << 8)
+                    | (($word & 0xf000) << 4) | (($word & 0x0f00) << 16);
+                $letters = ((($nibbles | 0x80808080) - 0x0a0a0a0a) & 0x80808080);
+                $ascii = $nibbles + 0x30303030 + (($letters - ($letters >> 7)) & 0x27272727);
+                $hex .= pack($hasPair ? 'V' : 'v', $ascii);
+            }
+            return $hex;
+        }
+
         $hex = '';
         $len = self::strlen($binaryString);
         for ($i = 0; $i < $len; ++$i) {
@@ -190,8 +209,12 @@ abstract class ParagonIE_Sodium_Core_Util
         $i = $len;
         while ($i !== 0) {
             --$i;
-            $gt |= ((self::chrToInt($right[$i]) - self::chrToInt($left[$i])) >> 8) & $eq;
-            $eq &= ((self::chrToInt($right[$i]) ^ self::chrToInt($left[$i])) - 1) >> 8;
+            $rightByte = unpack('C', $right[$i]);
+            $leftByte = unpack('C', $left[$i]);
+            $b = $rightByte[1];
+            $a = $leftByte[1];
+            $gt |= (($b - $a) >> 8) & $eq;
+            $eq &= (($b ^ $a) - 1) >> 8;
         }
         return ($gt + $gt + $eq) - 1;
     }
@@ -358,6 +381,31 @@ abstract class ParagonIE_Sodium_Core_Util
         $hex_len = self::strlen($hexString);
         $state = 0;
 
+        if (PHP_INT_SIZE === 8 && $ignore === '' && ($hex_len & 3) === 0) {
+            for ($offset = 0; $offset < $hex_len; $offset += 4) {
+                /** @var int $word */
+                $packed = PHP_VERSION_ID >= 70100
+                    ? unpack('V', $hexString, $offset)
+                    : unpack('V', self::substr($hexString, $offset, 4));
+                $word = $packed[1];
+                // Keep each byte lane independent during the alphabet checks.
+                $decimal = ($word & 0x7f7f7f7f) ^ 0x30303030;
+                $letters = ($word & 0x5f5f5f5f) | 0x80808080;
+                $isDecimal = 0x80808080 ^ ((($decimal | 0x80808080) - 0x0a0a0a0a) & 0x80808080);
+                $isAlpha = (($letters - 0x41414141) ^ ($letters - 0x47474747)) & 0x80808080;
+                if (((($isDecimal | $isAlpha) ^ 0x80808080) | ($word & 0x80808080)) !== 0) {
+                    throw new RangeException('hex2bin() only expects hexadecimal characters');
+                }
+                $nibbles = (($isDecimal - ($isDecimal >> 7)) & $decimal)
+                    | (($isAlpha - ($isAlpha >> 7)) & ($letters - 0x37373737));
+                $bin .= pack(
+                    'v',
+                    (($nibbles & 0x0f) << 4) | (($nibbles >> 8) & 0x0f)
+                    | (($nibbles >> 4) & 0xf000) | (($nibbles >> 16) & 0x0f00)
+                );
+            }
+            return $bin;
+        }
         $chunk = unpack('C*', $hexString);
         while ($hex_pos < $hex_len) {
             ++$hex_pos;
@@ -559,12 +607,7 @@ abstract class ParagonIE_Sodium_Core_Util
             return (int) ($a * $b);
         }
 
-        static $defaultSize = null;
-        /** @var int $defaultSize */
-        if (!$defaultSize) {
-            /** @var int $defaultSize */
-            $defaultSize = (PHP_INT_SIZE << 3) - 1;
-        }
+        $defaultSize = (PHP_INT_SIZE << 3) - 1;
         if ($size < 1) {
             /** @var int $size */
             $size = $defaultSize;
@@ -581,7 +624,7 @@ abstract class ParagonIE_Sodium_Core_Util
          *
          * @var int
          */
-        $mask = -(($b >> ((int) $defaultSize)) & 1);
+        $mask = $b >> $defaultSize;
 
         /**
          * Ensure $b is a positive integer, without creating
@@ -598,9 +641,7 @@ abstract class ParagonIE_Sodium_Core_Util
          * This loop always runs 64 times when PHP_INT_SIZE is 8.
          */
         for ($i = $size; $i >= 0; --$i) {
-            $c += (int) ($a & -($b & 1));
-            $a <<= 1;
-            $b >>= 1;
+            $c = ($c << 1) + ($a & -(($b >> $i) & 1));
         }
         $c = (int) @($c & -1);
 
