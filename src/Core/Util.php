@@ -141,11 +141,14 @@ abstract class ParagonIE_Sodium_Core_Util
 
         $gt = 0;
         $eq = 1;
-        $i = $len;
-        while ($i !== 0) {
+        for ($i = $len; $i !== 0;) {
             --$i;
-            $gt |= ((self::chrToInt($right[$i]) - self::chrToInt($left[$i])) >> 8) & $eq;
-            $eq &= ((self::chrToInt($right[$i]) ^ self::chrToInt($left[$i])) - 1) >> 8;
+            /** @var int $b */
+            $b = unpack('C', $right[$i])[1];
+            /** @var int $a */
+            $a = unpack('C', $left[$i])[1];
+            $gt |= (($b - $a) >> 8) & $eq;
+            $eq &= (($b ^ $a) - 1) >> 8;
         }
         return ($gt + $gt + $eq) - 1;
     }
