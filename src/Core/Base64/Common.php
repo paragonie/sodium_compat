@@ -47,19 +47,43 @@ abstract class ParagonIE_Sodium_Core_Base64_Common
     ): string {
         $dest = '';
         $srcLen = ParagonIE_Sodium_Core_Util::strlen($src);
+        $original = static::class === ParagonIE_Sodium_Core_Base64_Original::class;
+        $urlSafe = static::class === ParagonIE_Sodium_Core_Base64_UrlSafe::class;
+        $firstSymbol = $original ? 0x0f : 0x0d;
+        $secondSymbol = $original ? 3 : 49;
         // Main loop (no padding):
         for ($i = 0; $i + 3 <= $srcLen; $i += 3) {
             /** @var array<int, int> $chunk */
-            $chunk = unpack('C*', ParagonIE_Sodium_Core_Util::substr($src, $i, 3));
+            $chunk = unpack('C3', $src, $i);
             $b0 = $chunk[1];
             $b1 = $chunk[2];
             $b2 = $chunk[3];
 
-            $dest .=
-                static::encode6Bits(               $b0 >> 2       ) .
-                static::encode6Bits((($b0 << 4) | ($b1 >> 4)) & 63) .
-                static::encode6Bits((($b1 << 2) | ($b2 >> 6)) & 63) .
-                static::encode6Bits(  $b2                     & 63);
+            if ($original || $urlSafe) {
+                // Place each sextet in its own byte lane and compare all four at once.
+                $sextets = ($b0 >> 2)
+                    | (((($b0 << 4) | ($b1 >> 4)) & 63) << 8)
+                    | (((($b1 << 2) | ($b2 >> 6)) & 63) << 16)
+                    | (($b2 & 63) << 24);
+                // The high bit in each lane prevents subtraction from borrowing across lanes.
+                $biased = $sextets | 0x80808080;
+                $above25 = ($biased - 0x1a1a1a1a) & 0x80808080;
+                $above51 = ($biased - 0x34343434) & 0x80808080;
+                $above61 = ($biased - 0x3e3e3e3e) & 0x80808080;
+                $above62 = ($biased - 0x3f3f3f3f) & 0x80808080;
+                $ascii = $sextets + 0x41414141
+                    + (($above25 - ($above25 >> 7)) & 0x06060606)
+                    - (($above51 - ($above51 >> 7)) & 0x4b4b4b4b)
+                    - (($above61 - ($above61 >> 7)) & ($firstSymbol * 0x01010101))
+                    + (($above62 - ($above62 >> 7)) & ($secondSymbol * 0x01010101));
+                $dest .= pack('V', $ascii);
+            } else {
+                $dest .=
+                    static::encode6Bits(               $b0 >> 2       ) .
+                    static::encode6Bits((($b0 << 4) | ($b1 >> 4)) & 63) .
+                    static::encode6Bits((($b1 << 2) | ($b2 >> 6)) & 63) .
+                    static::encode6Bits(  $b2                     & 63);
+            }
         }
         // The last chunk, which may have padding:
         if ($i < $srcLen) {
