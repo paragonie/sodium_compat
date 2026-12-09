@@ -155,22 +155,54 @@ abstract class ParagonIE_Sodium_Core_Base64_Common
 
         $err = 0;
         $dest = '';
+        $original = static::class === ParagonIE_Sodium_Core_Base64_Original::class;
+        $packed = PHP_INT_SIZE >= 8
+            && ($original || static::class === ParagonIE_Sodium_Core_Base64_UrlSafe::class);
+        $symbol62 = $original ? 0x2b2b2b2b : 0x2d2d2d2d;
+        $symbol63 = $original ? 0x2f2f2f2f : 0x5f5f5f5f;
         // Main loop (no padding):
         for ($i = 0; $i + 4 <= $srcLen; $i += 4) {
-            /** @var array<int, int> $chunk */
-            $chunk = unpack('C*', ParagonIE_Sodium_Core_Util::substr($src, $i, 4));
-            $c0 = static::decode6Bits($chunk[1]);
-            $c1 = static::decode6Bits($chunk[2]);
-            $c2 = static::decode6Bits($chunk[3]);
-            $c3 = static::decode6Bits($chunk[4]);
+            if ($packed) {
+                /** @var int $word */
+                $word = unpack('V', $src, $i)[1];
+                // Set each high bit so the range checks cannot borrow across bytes.
+                $biased = $word | 0x80808080;
+                $upper = (($biased - 0x41414141) ^ ($biased - 0x5b5b5b5b)) & 0x80808080;
+                $lower = (($biased - 0x61616161) ^ ($biased - 0x7b7b7b7b)) & 0x80808080;
+                $digit = (($biased - 0x30303030) ^ ($biased - 0x3a3a3a3a)) & 0x80808080;
+                $extra62 = (($biased - $symbol62) ^ ($biased - $symbol62 - 0x01010101)) & 0x80808080;
+                $extra63 = (($biased - $symbol63) ^ ($biased - $symbol63 - 0x01010101)) & 0x80808080;
+                $err |= (($upper | $lower | $digit | $extra62 | $extra63) ^ 0x80808080) | ($word & 0x80808080);
+                // Expand each matching high bit into a seven-bit mask.
+                $sextets = (
+                    (($upper - ($upper >> 7)) & ($biased - 0x41414141))
+                    | (($lower - ($lower >> 7)) & ($biased - 0x47474747))
+                    | (($digit - ($digit >> 7)) & ($biased + 0x04040404))
+                    | (($extra62 - ($extra62 >> 7)) & 0x3e3e3e3e)
+                    | (($extra63 - ($extra63 >> 7)) & 0x3f3f3f3f)
+                ) & 0x3f3f3f3f;
+                $dest .= pack(
+                    'vC',
+                    (($sextets & 63) << 2) | (($sextets >> 12) & 3)
+                        | (($sextets << 4) & 0xf000) | (($sextets >> 10) & 0x0f00),
+                    (($sextets >> 10) & 0xc0) | ($sextets >> 24)
+                );
+            } else {
+                /** @var array<int, int> $chunk */
+                $chunk = unpack('C*', ParagonIE_Sodium_Core_Util::substr($src, $i, 4));
+                $c0 = static::decode6Bits($chunk[1]);
+                $c1 = static::decode6Bits($chunk[2]);
+                $c2 = static::decode6Bits($chunk[3]);
+                $c3 = static::decode6Bits($chunk[4]);
 
-            $dest .= pack(
-                'CCC',
-                ((($c0 << 2) | ($c1 >> 4)) & 0xff),
-                ((($c1 << 4) | ($c2 >> 2)) & 0xff),
-                ((($c2 << 6) | $c3) & 0xff)
-            );
-            $err |= ($c0 | $c1 | $c2 | $c3) >> 8;
+                $dest .= pack(
+                    'CCC',
+                    ((($c0 << 2) | ($c1 >> 4)) & 0xff),
+                    ((($c1 << 4) | ($c2 >> 2)) & 0xff),
+                    ((($c2 << 6) | $c3) & 0xff)
+                );
+                $err |= ($c0 | $c1 | $c2 | $c3) >> 8;
+            }
         }
         // The last chunk, which may have padding:
         if ($i < $srcLen) {
