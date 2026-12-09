@@ -184,12 +184,7 @@ final class ParagonIE_Sodium_Core_Keccak extends ParagonIE_Sodium_Core_PQUtil
             $this->permute();
         }
         $this->hasOutputBlock = true;
-        $block = '';
-        $words = $this->rate >> 3;
-        for ($i = 0; $i < $words; $i++) {
-            $block .= pack('P', $this->state[$i]);
-        }
-        return $block;
+        return pack('P*', ...array_slice($this->state, 0, $this->rate >> 3));
     }
 
     private function permute(): void
