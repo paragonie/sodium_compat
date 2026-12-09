@@ -362,30 +362,43 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
         SplFixedArray $v,
         SplFixedArray $m
     ): SplFixedArray {
-        $v[$a] = self::add364($v[$a], $v[$b], $m[self::SIGMA[$r][$i << 1]]);
-        $v[$d] = self::xorRotate64($v[$d], $v[$a], 32);
-        $v[$c] = self::add64($v[$c], $v[$d]);
-        $v[$b] = self::xorRotate64($v[$b], $v[$c], 24);
-        $v[$a] = self::add364($v[$a], $v[$b], $m[self::SIGMA[$r][($i << 1) + 1]]);
-        $v[$d] = self::xorRotate64($v[$d], $v[$a], 16);
-        $v[$c] = self::add64($v[$c], $v[$d]);
-        $v[$b] = self::xorRotate64($v[$b], $v[$c], 63);
+        // Keep the working words packed until the end of the G round.
+        $aWord = ($v[$a][0] << 32) | $v[$a][1];
+        $bWord = ($v[$b][0] << 32) | $v[$b][1];
+        $cWord = ($v[$c][0] << 32) | $v[$c][1];
+        $dWord = ($v[$d][0] << 32) | $v[$d][1];
+
+        // Add the halves separately to carry without overflowing a PHP integer.
+        $messageWord = $m[self::SIGMA[$r][$i << 1]];
+        $low = ($aWord & 0xffffffff) + ($bWord & 0xffffffff) + $messageWord[1];
+        $aWord = ((($aWord >> 32) + ($bWord >> 32) + $messageWord[0] + ($low >> 32)) << 32)
+            | ($low & 0xffffffff);
+        $word = $dWord ^ $aWord;
+        $dWord = ($word << 32) | (($word >> 32) & 0xffffffff);
+        $low = ($cWord & 0xffffffff) + ($dWord & 0xffffffff);
+        $cWord = ((($cWord >> 32) + ($dWord >> 32) + ($low >> 32)) << 32)
+            | ($low & 0xffffffff);
+        $word = $bWord ^ $cWord;
+        $bWord = ($word << 40) | (($word >> 24) & 0xffffffffff);
+
+        $messageWord = $m[self::SIGMA[$r][($i << 1) + 1]];
+        $low = ($aWord & 0xffffffff) + ($bWord & 0xffffffff) + $messageWord[1];
+        $aWord = ((($aWord >> 32) + ($bWord >> 32) + $messageWord[0] + ($low >> 32)) << 32)
+            | ($low & 0xffffffff);
+        $word = $dWord ^ $aWord;
+        $dWord = ($word << 48) | (($word >> 16) & 0xffffffffffff);
+        $low = ($cWord & 0xffffffff) + ($dWord & 0xffffffff);
+        $cWord = ((($cWord >> 32) + ($dWord >> 32) + ($low >> 32)) << 32)
+            | ($low & 0xffffffff);
+        $word = $bWord ^ $cWord;
+        $bWord = ($word << 1) | (($word >> 63) & 0x1);
+
+        $v[$a] = self::new64($aWord >> 32, $aWord);
+        $v[$b] = self::new64($bWord >> 32, $bWord);
+        $v[$c] = self::new64($cWord >> 32, $cWord);
+        $v[$d] = self::new64($dWord >> 32, $dWord);
         return $v;
     }
-    /**
-     * XOR two words and rotate right by one of the fixed G round distances.
-     *
-     * @param 16|24|32|63 $bits
-     */
-    private static function xorRotate64(SplFixedArray $x, SplFixedArray $y, int $bits): SplFixedArray
-    {
-        $word = (($x[0] ^ $y[0]) << 32) | (($x[1] ^ $y[1]) & 0xffffffff);
-        $left = 64 - $bits;
-        // Mask the arithmetic right shift to recover a logical shift.
-        $rotated = ($word << $left) | (($word >> $bits) & ((1 << $left) - 1));
-        return self::new64($rotated >> 32, $rotated);
-    }
-
     /**
      * @internal You should not use this directly from another application
      *
