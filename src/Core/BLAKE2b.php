@@ -81,13 +81,8 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
      */
     public static function add64(SplFixedArray $x, SplFixedArray $y): SplFixedArray
     {
-        $l = ($x[1] + $y[1]) & 0xffffffff;
-        return self::new64(
-            (int) ($x[0] + $y[0] + (
-                ($l < $x[1]) ? 1 : 0
-            )),
-            $l
-        );
+        $low = $x[1] + $y[1];
+        return self::new64($x[0] + $y[0] + ($low >> 32), $low);
     }
 
     /**
@@ -325,14 +320,14 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
         $v[15] = self::xor64($ctx[2][1], self::$iv[7]);
 
         for ($r = 0; $r < 12; ++$r) {
-            $v = self::G($r, 0, 0, 4, 8, 12, $v, $m);
-            $v = self::G($r, 1, 1, 5, 9, 13, $v, $m);
-            $v = self::G($r, 2, 2, 6, 10, 14, $v, $m);
-            $v = self::G($r, 3, 3, 7, 11, 15, $v, $m);
-            $v = self::G($r, 4, 0, 5, 10, 15, $v, $m);
-            $v = self::G($r, 5, 1, 6, 11, 12, $v, $m);
-            $v = self::G($r, 6, 2, 7, 8, 13, $v, $m);
-            $v = self::G($r, 7, 3, 4, 9, 14, $v, $m);
+            self::G($r, 0, 0, 4, 8, 12, $v, $m);
+            self::G($r, 1, 1, 5, 9, 13, $v, $m);
+            self::G($r, 2, 2, 6, 10, 14, $v, $m);
+            self::G($r, 3, 3, 7, 11, 15, $v, $m);
+            self::G($r, 4, 0, 5, 10, 15, $v, $m);
+            self::G($r, 5, 1, 6, 11, 12, $v, $m);
+            self::G($r, 6, 2, 7, 8, 13, $v, $m);
+            self::G($r, 7, 3, 4, 9, 14, $v, $m);
         }
 
         for ($i = 8; $i--;) {
@@ -368,14 +363,27 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
         SplFixedArray $m
     ): SplFixedArray {
         $v[$a] = self::add364($v[$a], $v[$b], $m[self::SIGMA[$r][$i << 1]]);
-        $v[$d] = self::rotr64(self::xor64($v[$d], $v[$a]), 32);
+        $v[$d] = self::xorRotate64($v[$d], $v[$a], 32);
         $v[$c] = self::add64($v[$c], $v[$d]);
-        $v[$b] = self::rotr64(self::xor64($v[$b], $v[$c]), 24);
+        $v[$b] = self::xorRotate64($v[$b], $v[$c], 24);
         $v[$a] = self::add364($v[$a], $v[$b], $m[self::SIGMA[$r][($i << 1) + 1]]);
-        $v[$d] = self::rotr64(self::xor64($v[$d], $v[$a]), 16);
+        $v[$d] = self::xorRotate64($v[$d], $v[$a], 16);
         $v[$c] = self::add64($v[$c], $v[$d]);
-        $v[$b] = self::rotr64(self::xor64($v[$b], $v[$c]), 63);
+        $v[$b] = self::xorRotate64($v[$b], $v[$c], 63);
         return $v;
+    }
+    /**
+     * XOR two words and rotate right by one of the fixed G round distances.
+     *
+     * @param 16|24|32|63 $bits
+     */
+    private static function xorRotate64(SplFixedArray $x, SplFixedArray $y, int $bits): SplFixedArray
+    {
+        $word = (($x[0] ^ $y[0]) << 32) | (($x[1] ^ $y[1]) & 0xffffffff);
+        $left = 64 - $bits;
+        // Mask the arithmetic right shift to recover a logical shift.
+        $rotated = ($word << $left) | (($word >> $bits) & ((1 << $left) - 1));
+        return self::new64($rotated >> 32, $rotated);
     }
 
     /**
@@ -602,7 +610,7 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
     public static function stringToSplFixedArray(string $str = ''): SplFixedArray
     {
         $values = unpack('C*', $str);
-        return SplFixedArray::fromArray(array_values($values));
+        return SplFixedArray::fromArray($values, false);
     }
 
     /**
