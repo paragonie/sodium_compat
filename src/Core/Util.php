@@ -72,18 +72,16 @@ abstract class ParagonIE_Sodium_Core_Util
     ): string {
         $hex = '';
         $len = self::strlen($binaryString);
-        for ($i = 0; $i < $len; ++$i) {
-            /** @var array<int, int> $chunk */
-            $chunk = unpack('C', $binaryString[$i]);
-            /** @var int $c */
-            $c = $chunk[1] & 0xf;
-            /** @var int $b */
-            $b = $chunk[1] >> 4;
-            $hex .= pack(
-                'CC',
-                (87 + $b + ((($b - 10) >> 8) & ~38)),
-                (87 + $c + ((($c - 10) >> 8) & ~38))
-            );
+        for ($i = 0; $i < $len; $i += 2) {
+            $hasPair = $i + 1 < $len;
+            /** @var int $word */
+            $word = unpack($hasPair ? 'v' : 'C', $binaryString, $i)[1];
+            $nibbles = (($word & 0x00f0) >> 4) | (($word & 0x000f) << 8)
+                | (($word & 0xf000) << 4) | (($word & 0x0f00) << 16);
+            // The high bit in each lane isolates the digit threshold comparison.
+            $letters = ((($nibbles | 0x80808080) - 0x0a0a0a0a) & 0x80808080);
+            $ascii = $nibbles + 0x30303030 + (($letters - ($letters >> 7)) & 0x27272727);
+            $hex .= pack($hasPair ? 'V' : 'v', $ascii);
         }
         return $hex;
     }
