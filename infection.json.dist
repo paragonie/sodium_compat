@@ -305,6 +305,7 @@
         }
     },
     "logs": {
-        "text": "infection.log"
+        "text": "infection.log",
+        "summaryJson": "mutation-summary.json"
     }
 }

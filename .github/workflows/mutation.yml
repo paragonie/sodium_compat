@@ -13,10 +13,77 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  MINIMUM_MSI: '80'
+  SHARD_COUNT: '8'
+
 jobs:
+  mutation-plan:
+    name: Prepare mutation catalogue (PHP ${{ matrix.php-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        php-version: ['8.4']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: pcov
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@a8d0d959dab41457692a5e2041bd9b757a119e3f # v3
+
+      - name: Install standalone PHPUnit
+        run: |
+          curl --fail --location --output vendor/bin/phpunit.phar https://phar.phpunit.de/phpunit-11.5.57.phar
+          echo 'c704fdd37c6c6ab7adb386f31b4e186cd51156801fa9028b5ea8099a2cd7f106  vendor/bin/phpunit.phar' | sha256sum --check
+
+      - name: Make Pedantic
+        run: echo 'define("DO_PEDANTIC_TEST", true);' >> autoload-phpunit.php
+
+      - name: Test shard planning
+        run: python3 -m unittest discover -s .github/scripts -p 'test_mutation_*.py'
+
+      - name: Run passing baseline and collect shared coverage
+        run: >-
+          php vendor/bin/phpunit.phar --do-not-cache-result
+          --coverage-xml=mutation-coverage/coverage-xml
+          --log-junit=mutation-coverage/junit.xml
+
+      - name: Catalogue mutants without executing their tests
+        run: >-
+          composer mutation-test -- --coverage=mutation-coverage --skip-initial-tests
+          --dry-run --min-msi=0 --min-covered-msi=0 --logger-github=false
+          --logger-json=mutation-catalogue.json --logger-text=mutation-catalogue.log
+          --logger-summary-json=mutation-catalogue-summary.json --log-verbosity=all
+
+      - name: Divide mutants across shards
+        run: >-
+          python3 .github/scripts/mutation-shards.py plan
+          --catalogue mutation-catalogue.json --text-log mutation-catalogue.log
+          --shards "$SHARD_COUNT" --output mutation-shards.json
+
+      - name: Upload shard plan and coverage
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-plan-php${{ matrix.php-version }}
+          path: |
+            mutation-shards.json
+            mutation-coverage/
+            composer.lock
+          if-no-files-found: error
+
   mutation:
     name: Infection on PHP ${{ matrix.php-versions }} (shard ${{ matrix.shard }}/8)
     runs-on: ${{ matrix.operating-system }}
+    needs: mutation-plan
     timeout-minutes: 360
     strategy:
       fail-fast: false
@@ -37,6 +104,13 @@ jobs:
           tools: psalm:4
           coverage: pcov
 
+      # Install from the exact lock file used to generate the mutant IDs.
+      - name: Download shard plan and coverage
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: mutation-plan-php${{ matrix.php-versions }}
+          path: .
+
       - name: Install Composer dependencies
         uses: ramsey/composer-install@a8d0d959dab41457692a5e2041bd9b757a119e3f # v3
 
@@ -49,37 +123,61 @@ jobs:
       - name: Make Pedantic
         run: echo 'define("DO_PEDANTIC_TEST", true);' >> autoload-phpunit.php
 
-      - name: Select mutation shard
+      - name: Mutation Tests
         id: shard
         env:
           SHARD: ${{ matrix.shard }}
-          SHARD_COUNT: '8'
-        shell: python
-        run: |
-          import os
-          from pathlib import Path
-
-          count = int(os.environ['SHARD_COUNT'])
-          shards = [[] for _ in range(count)]
-          sizes = [0] * count
-          files = sorted(Path('src').rglob('*.php'), key=lambda path: (-path.stat().st_size, path.as_posix()))
-          for path in files:
-              index = min(range(count), key=lambda i: (sizes[i], i))
-              shards[index].append(path.as_posix())
-              sizes[index] += path.stat().st_size
-
-          selected = shards[int(os.environ['SHARD']) - 1]
-          if not selected:
-              raise SystemExit('Mutation shard has no source files')
-          print('\n'.join(selected))
-          Path('mutation-shard.txt').write_text('\n'.join(selected) + '\n')
-
-      - name: Mutation Tests
-        shell: bash
-        run: |
-          mapfile -t paths < mutation-shard.txt
-          composer mutation-test -- "${paths[@]}"
+        run: >-
+          python3 .github/scripts/mutation-shards.py run
+          --plan mutation-shards.json --shard "$SHARD"
 
       - name: Print the infection.log file for easy copy/paste from GitHub Actions
-        if: ${{ always() && steps.shard.outcome == 'success' }}
+        if: ${{ always() && steps.shard.outcome != 'skipped' }}
         run: cat infection.log
+
+      - name: Upload mutation logs
+        if: ${{ always() && steps.shard.outcome != 'skipped' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mutation-php${{ matrix.php-versions }}-shard${{ matrix.shard }}
+          path: |
+            infection.log
+            mutation-summary.json
+          if-no-files-found: error
+
+  mutation-score:
+    name: Total mutation MSI (PHP ${{ matrix.php-version }})
+    needs: mutation
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php-version: ['8.4']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download shard logs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: mutation-php${{ matrix.php-version }}-shard*
+          path: mutation-results
+
+      - name: Test MSI aggregation
+        run: python3 .github/scripts/test_mutation_msi.py
+
+      - name: Enforce total MSI
+        env:
+          PHP_VERSION: ${{ matrix.php-version }}
+        run: >-
+          python3 .github/scripts/check-mutation-msi.py mutation-results
+          --php-version "$PHP_VERSION" --shards "$SHARD_COUNT"
+          --minimum "$MINIMUM_MSI" --config infection.json.dist
+
+      - name: Require successful shard jobs
+        if: ${{ always() }}
+        env:
+          MUTATION_RESULT: ${{ needs.mutation.result }}
+        run: test "$MUTATION_RESULT" = success
