@@ -125,7 +125,7 @@ class Salsa20Test extends PHPUnit_Framework_TestCase
         $key = str_repeat(chr(255), 32);
         $nonce = str_repeat(chr(127), 8);
         foreach (array(0, 0xffffffff, 0x100000000) as $counter) {
-            foreach (array(1, 63, 64, 65, 127, 128, 129) as $length) {
+            foreach (array(0, 1, 63, 64, 65, 127, 128, 129) as $length) {
                 $message = str_repeat(chr(165), $length);
                 $keystream = '';
                 for ($offset = 0; $offset < $length; $offset += 64) {
@@ -134,8 +134,14 @@ class Salsa20Test extends PHPUnit_Framework_TestCase
                         $key
                     );
                 }
+                if ($counter === 0) {
+                    $this->assertSame(
+                        (string) substr($keystream, 0, $length),
+                        ParagonIE_Sodium_Core_Salsa20::salsa20($length, $nonce, $key)
+                    );
+                }
                 $this->assertSame(
-                    $message ^ substr($keystream, 0, $length),
+                    $message ^ (string) substr($keystream, 0, $length),
                     ParagonIE_Sodium_Core_Salsa20::salsa20_xor_ic($message, $nonce, $counter, $key)
                 );
             }
