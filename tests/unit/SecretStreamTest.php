@@ -59,4 +59,39 @@ class SecretStreamTest extends TestCase
         ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey($pullState);
         $this->assertEquals(bin2hex($pushState), bin2hex($pullState));
     }
+
+    /**
+     * @throws SodiumException
+     */
+    public function testExplicitRekeyRejectsThePreviousReceiverState(): void
+    {
+        $key = str_repeat('K', ParagonIE_Sodium_Compat::CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_KEYBYTES);
+        [$sender, $header] = ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_push($key);
+        $receiver = ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_pull($header, $key);
+        $previousReceiver = $receiver;
+
+        ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey($sender);
+        ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey($receiver);
+        $ciphertext = ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_push(
+            $sender,
+            'message after rekey',
+            'associated data'
+        );
+
+        $this->assertFalse(
+            ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_pull(
+                $previousReceiver,
+                $ciphertext,
+                'associated data'
+            )
+        );
+        $this->assertSame(
+            ['message after rekey', 0],
+            ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_pull(
+                $receiver,
+                $ciphertext,
+                'associated data'
+            )
+        );
+    }
 }
