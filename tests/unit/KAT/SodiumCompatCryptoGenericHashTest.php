@@ -13,6 +13,26 @@ class SodiumCompatCryptoGenericHashTest extends KnownAnswerTestCase
     {
         return [
             [
+                str_repeat('41', 16),
+                'This is a test message.',
+                '32da03d00d6a59c9428daf966789e7fe71c3792c2da23b059f3ea24b2892617c',
+            ],
+            [
+                str_repeat('41', 32),
+                'This is a test message.',
+                '3477097b1111a9f866efc655ac158c95275da2064ce48599483a2f893c73a8d5',
+            ],
+            [
+                str_repeat('41', 64),
+                'This is a test message.',
+                '04432dd3b97ec7e2197f19fe1936fb047998ee45a2fb589b1cf20bb605412a38',
+            ],
+            [
+                str_repeat("ff", 16),
+                'This is a test message.',
+                '75f8095e09b5f8a7c4afe80dc4c64034a0a93a06628bad51c6e5df200b0ef92e',
+            ],
+            [
                 '48124192471298471298471298479124', // key
                 'This is a test message.', // message
                 '4b10645c7f1a21f4532748e29e4e6fb748f5dee0a3e2284ddc0b90ffcd63b938', // hash

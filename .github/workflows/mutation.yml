@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  MINIMUM_MSI: '80'
+  MINIMUM_MSI: '90'
   SHARD_COUNT: '8'
 
 jobs:

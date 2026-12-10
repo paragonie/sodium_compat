@@ -410,6 +410,24 @@ class CoreMLDSATest extends TestCase
         $this->assertSame($coefficients, $ring->toArray());
     }
 
+    public function testPolynomialInfinityNormAtEveryCoefficient(): void
+    {
+        $coefficients = array_fill(0, 256, 0);
+        $zero = new ParagonIE_Sodium_Core_MLDSA_Ring(...$coefficients);
+        $this->assertSame(0, $zero->infinityNorm());
+
+        foreach ([1, 8380416, 4190208, 4190209] as $value) {
+            $expected = min($value, 8380417 - $value);
+            for ($index = 0; $index < 256; ++$index) {
+                $coefficients[$index] = $value;
+                $ring = new ParagonIE_Sodium_Core_MLDSA_Ring(...$coefficients);
+                $this->assertSame($expected, $ring->infinityNorm(), 'Coefficient ' . $index);
+                $this->assertSame($coefficients, $ring->toArray());
+                $coefficients[$index] = 0;
+            }
+        }
+    }
+
     public function testPrepareMessageRejectsOversizedContext(): void
     {
         $this->expectException(SodiumException::class);

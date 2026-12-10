@@ -13,6 +13,20 @@ class SodiumCompatCryptoAeadAes256GcmTest extends KnownAnswerTestCase
     {
         return [
             [
+                str_repeat('41', 32), // key
+                str_repeat('42', 12), // nonce
+                '', // ad
+                '', // plaintext
+                '963de90a445cfe7f3d73ecf55a12cb35', // authentication tag only
+            ],
+            [
+                str_repeat('41', 32), // key
+                str_repeat('42', 12), // nonce
+                str_repeat('43', 64), // ad
+                '', // plaintext
+                '1d16768f9b9ce87ba9ed964cc3d9ea6a',
+            ],
+            [
                 '42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e', // key
                 '42831ec2217774244b7221b7', // nonce
                 'feedfacedeadbeeffeedfacedeadbeefabaddad2', // ad
