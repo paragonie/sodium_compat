@@ -253,6 +253,40 @@ class Ristretto255Test extends TestCase
         $this->assertIsString(ParagonIE_Sodium_Compat::ristretto255_scalar_invert($s));
     }
 
+    /**
+     * @throws SodiumException
+     */
+    public function testScalarInvert(): void
+    {
+        $one = '01' . str_repeat('00', 31);
+        // L - 1 is its own inverse
+        $lMinusOne = 'ecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010';
+        $this->assertSame(
+            $one,
+            sodium_bin2hex(ParagonIE_Sodium_Compat::ristretto255_scalar_invert(sodium_hex2bin($one)))
+        );
+        $this->assertSame(
+            $lMinusOne,
+            sodium_bin2hex(ParagonIE_Sodium_Compat::ristretto255_scalar_invert(sodium_hex2bin($lMinusOne)))
+        );
+
+        $scalars = [
+            sodium_hex2bin('02' . str_repeat('00', 31)),
+            sodium_hex2bin('ebd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010'),
+        ];
+        for ($i = 0; $i < 16; ++$i) {
+            $scalars[] = ParagonIE_Sodium_Compat::ristretto255_scalar_random();
+        }
+        foreach ($scalars as $s) {
+            $inv = ParagonIE_Sodium_Compat::ristretto255_scalar_invert($s);
+            $this->assertSame(
+                $one,
+                sodium_bin2hex(ParagonIE_Sodium_Compat::ristretto255_scalar_mul($s, $inv)),
+                sodium_bin2hex($s)
+            );
+        }
+    }
+
     public function testScalarInvertRejectsZero(): void
     {
         $this->expectException(SodiumException::class);
