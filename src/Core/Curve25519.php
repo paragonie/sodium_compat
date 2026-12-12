@@ -3087,46 +3087,47 @@ abstract class ParagonIE_Sodium_Core_Curve25519 extends ParagonIE_Sodium_Core_Cu
         #[SensitiveParameter]
         string $s
     ): string {
+        // Addition chain for L - 2: 249 squarings + 26 multiplications.
+        // https://github.com/verifyhash/curve25519-scalar-inv-275
+        // (doi:10.5281/zenodo.25033597)
         $_10 = self::sc25519_sq($s);
-        $_11 = self::sc25519_mul($s, $_10);
-        $_100 = self::sc25519_mul($s, $_11);
+        $_100 = self::sc25519_sq($_10);
         $_1000 = self::sc25519_sq($_100);
-        $_1010 = self::sc25519_mul($_10, $_1000);
-        $_1011 = self::sc25519_mul($s, $_1010);
         $_10000 = self::sc25519_sq($_1000);
-        $_10110 = self::sc25519_sq($_1011);
-        $_100000 = self::sc25519_mul($_1010, $_10110);
-        $_100110 = self::sc25519_mul($_10000, $_10110);
-        $_1000000 = self::sc25519_sq($_100000);
-        $_1010000 = self::sc25519_mul($_10000, $_1000000);
-        $_1010011 = self::sc25519_mul($_11, $_1010000);
-        $_1100011 = self::sc25519_mul($_10000, $_1010011);
-        $_1100111 = self::sc25519_mul($_100, $_1100011);
-        $_1101011 = self::sc25519_mul($_100, $_1100111);
-        $_10010011 = self::sc25519_mul($_1000000, $_1010011);
-        $_10010111 = self::sc25519_mul($_100, $_10010011);
-        $_10111101 = self::sc25519_mul($_100110, $_10010111);
-        $_11010011 = self::sc25519_mul($_10110, $_10111101);
-        $_11100111 = self::sc25519_mul($_1010000, $_10010111);
-        $_11101011 = self::sc25519_mul($_100, $_11100111);
-        $_11110101 = self::sc25519_mul($_1010, $_11101011);
+        $_100000 = self::sc25519_sq($_10000);
+        $_100001 = self::sc25519_mul($_100000, $s);
+        $_1000001 = self::sc25519_mul($_100000, $_100001);
+        $_10000010 = self::sc25519_sq($_1000001);
+        $_1001001 = self::sc25519_mul($_1000001, $_1000);
+        $_11001011 = self::sc25519_mul($_1001001, $_10000010);
+        $_101001101 = self::sc25519_mul($_10000010, $_11001011);
+        $_111001111 = self::sc25519_mul($_10000010, $_101001101);
+        $_111011111 = self::sc25519_mul($_10000, $_111001111);
+        $_1000000000 = self::sc25519_mul($_100001, $_111011111);
+        $_10000000000 = self::sc25519_sq($_1000000000);
+        $_10111001111 = self::sc25519_mul($_10000000000, $_111001111);
+        $_11111001111 = self::sc25519_mul($_1000000000, $_10111001111);
 
-        $recip = self::sc25519_mul($_1011, $_11110101);
-        $recip = self::sc25519_sqmul($recip, 126, $_1010011);
-        $recip = self::sc25519_sqmul($recip, 9, $_10);
-        $recip = self::sc25519_mul($recip, $_11110101);
-        $recip = self::sc25519_sqmul($recip, 7, $_1100111);
-        $recip = self::sc25519_sqmul($recip, 9, $_11110101);
-        $recip = self::sc25519_sqmul($recip, 11, $_10111101);
-        $recip = self::sc25519_sqmul($recip, 8, $_11100111);
-        $recip = self::sc25519_sqmul($recip, 9, $_1101011);
-        $recip = self::sc25519_sqmul($recip, 6, $_1011);
-        $recip = self::sc25519_sqmul($recip, 14, $_10010011);
-        $recip = self::sc25519_sqmul($recip, 10, $_1100011);
-        $recip = self::sc25519_sqmul($recip, 9, $_10010111);
-        $recip = self::sc25519_sqmul($recip, 10, $_11110101);
-        $recip = self::sc25519_sqmul($recip, 8, $_11010011);
-        return self::sc25519_sqmul($recip, 8, $_11101011);
+        $recip = $_10000000000;
+        for ($i = 0; $i < 117; ++$i) {
+            $recip = self::sc25519_sq($recip);
+        }
+        $recip = self::sc25519_sqmul($recip, 9, $_101001101);
+        $recip = self::sc25519_sqmul($recip, 9, $_111011111);
+        $recip = self::sc25519_sqmul($recip, 11, $_111001111);
+        $recip = self::sc25519_sqmul($recip, 7, $_11111001111);
+        $recip = self::sc25519_sqmul($recip, 5, $_100001);
+        $recip = self::sc25519_sqmul($recip, 5, $_10111001111);
+        $recip = self::sc25519_sqmul($recip, 4, $s);
+        $recip = self::sc25519_sqmul($recip, 7, $_101001101);
+        $recip = self::sc25519_sqmul($recip, 9, $_11001011);
+        $recip = self::sc25519_sqmul($recip, 13, $_1001001);
+        $recip = self::sc25519_sqmul($recip, 7, $_1000001);
+        $recip = self::sc25519_sqmul($recip, 6, $_101001101);
+        $recip = self::sc25519_sqmul($recip, 13, $_10111001111);
+        $recip = self::sc25519_sqmul($recip, 12, $_10111001111);
+        $recip = self::sc25519_sqmul($recip, 3, $_100001);
+        return self::sc25519_sqmul($recip, 5, $_11001011);
     }
 
     /**
