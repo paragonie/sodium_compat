@@ -3785,8 +3785,8 @@ class ParagonIE_Sodium_Compat
             #     (( (acc - 1U) & (pad_len - 1U) & ((c ^ 0x80) - 1U) ) >> 8) & 1U;
             $is_barrier = (
                 (
-                    ($acc - 1) & ($pad_len - 1) & (($c ^ 80) - 1)
-                ) >> 7
+                    ($acc - 1) & ($pad_len - 1) & (($c ^ 0x80) - 1)
+                ) >> 8
             ) & 1;
             $is_barrier &= ~$found;
             $found |= $is_barrier;

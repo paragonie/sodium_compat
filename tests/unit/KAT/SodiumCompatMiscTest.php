@@ -107,6 +107,23 @@ class SodiumCompatMiscTest extends KnownAnswerTestCase
         $this->assertSame('test' . "\x80\x00\x00\x00", $padded);
     }
 
+    public function testUnpadBarrierByte(): void
+    {
+        for ($byte = 0; $byte <= 0xff; ++$byte) {
+            $padded = 'test' . chr($byte) . "\x00\x00\x00";
+            try {
+                $unpadded = ParagonIE_Sodium_Compat::unpad($padded, 8, true);
+            } catch (SodiumException) {
+                $unpadded = null;
+            }
+            $this->assertSame(
+                $byte === 0x80 ? 'test' : null,
+                $unpadded,
+                sprintf('Barrier byte 0x%02x', $byte)
+            );
+        }
+    }
+
     public function testUnpad(): void
     {
         $padded = 'test' . "\x80\x00\x00\x00";
