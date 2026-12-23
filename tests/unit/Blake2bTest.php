@@ -458,4 +458,20 @@ class Blake2bTest extends TestCase
         $calc = ParagonIE_Sodium_Core_BLAKE2b::rotr64($int, 32);
         $this->assertEquals($expected->toArray(), $calc->toArray());
     }
+
+    public function testSerializedContextLayout(): void
+    {
+        $ctx = ParagonIE_Sodium_Core_BLAKE2b::init();
+        $ctx[1][0] = ParagonIE_Sodium_Core_BLAKE2b::new64(0x89abcdef, 0x01234567);
+        $ctx[2][1] = ParagonIE_Sodium_Core_BLAKE2b::new64(0xffffffff, 0x80000000);
+        $ctx[3] = SplFixedArray::fromArray(range(0, 255));
+        $ctx[4] = 256;
+        $ctx[5] = 1;
+        $state = ParagonIE_Sodium_Core_BLAKE2b::contextToString($ctx);
+        $this->assertSame(384, strlen($state));
+        $this->assertSame(hex2bin('67452301efcdab89'), substr($state, 64, 8));
+        $this->assertSame(hex2bin('00000080ffffffff'), substr($state, 88, 8));
+        $this->assertSame(pack('C*', ...range(0, 255)), substr($state, 96, 256));
+        $this->assertSame("\0\x01" . str_repeat("\0", 6) . "\x01" . str_repeat("\0", 23), substr($state, 352));
+    }
 }
