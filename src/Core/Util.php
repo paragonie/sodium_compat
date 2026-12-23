@@ -193,8 +193,9 @@ abstract class ParagonIE_Sodium_Core_Util
         $c_acc = 0;
         $hex_len = self::strlen($hexString);
         $state = 0;
-        if ($ignore === '' && ($hex_len & 3) === 0) {
-            for ($offset = 0; $offset < $hex_len; $offset += 4) {
+        $offset = 0;
+        if ($ignore === '') {
+            for (; $offset + 4 <= $hex_len; $offset += 4) {
                 /** @var int $word */
                 $word = unpack('V', $hexString, $offset)[1];
                 // Keep each byte lane independent during the alphabet checks.
@@ -213,9 +214,13 @@ abstract class ParagonIE_Sodium_Core_Util
                     | (($nibbles >> 4) & 0xf000) | (($nibbles >> 16) & 0x0f00)
                 );
             }
-            return $bin;
+            if ($offset === $hex_len) {
+                return $bin;
+            }
+            // Only the final one to three characters need the scalar decoder.
+            $hex_len -= $offset;
         }
-        $chunk = unpack('C*', $hexString);
+        $chunk = unpack('C*', $hexString, $offset);
         while ($hex_pos < $hex_len) {
             ++$hex_pos;
             /** @var int $c */
