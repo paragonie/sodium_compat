@@ -4172,16 +4172,20 @@ class ParagonIE_Sodium_Compat
         if ($val_len !== $addv_len) {
             throw new SodiumException('values must have the same length');
         }
-        $A = ParagonIE_Sodium_Core_Util::stringToIntArray($val);
-        $B = ParagonIE_Sodium_Core_Util::stringToIntArray($addv);
-
+        $out = '';
+        // An arithmetic shift propagates a borrow as -1, or 0 otherwise.
         $c = 0;
-        for ($i = 0; $i < $val_len; $i++) {
-            $c = ($A[$i] - $B[$i] - $c);
-            $A[$i] = ($c & 0xff);
-            $c = ($c >> 8) & 1;
+        for ($i = 0; $i + 4 <= $val_len; $i += 4) {
+            $c += unpack('V', $val, $i)[1] - unpack('V', $addv, $i)[1];
+            $out .= pack('V', $c);
+            $c >>= 32;
         }
-        $val = ParagonIE_Sodium_Core_Util::intArrayToString($A);
+        for (; $i < $val_len; ++$i) {
+            $c += unpack('C', $val, $i)[1] - unpack('C', $addv, $i)[1];
+            $out .= pack('C', $c);
+            $c >>= 8;
+        }
+        $val = $out;
     }
 
     /**
