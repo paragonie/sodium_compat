@@ -429,6 +429,20 @@ class UtilTest extends TestCase
         ParagonIE_Sodium_Compat::add($a, 'f');
     }
 
+    public function testAddAcrossWordBoundaries(): void
+    {
+        for ($length = 4; $length <= 12; ++$length) {
+            $one = "\x01" . str_repeat("\x00", $length - 1);
+            $value = str_repeat("\xff", $length - 1) . "\x7f";
+            ParagonIE_Sodium_Compat::add($value, $one);
+            $this->assertSame(str_repeat("\x00", $length - 1) . "\x80", $value);
+
+            $value = str_repeat("\xff", $length);
+            ParagonIE_Sodium_Compat::add($value, $one);
+            $this->assertSame(str_repeat("\x00", $length), $value);
+        }
+    }
+
     /**
      * @throws SodiumException
      */
