@@ -42,6 +42,18 @@ class HSalsa20Test extends TestCase
         );
     }
 
+    public function testShortInput(): void
+    {
+        $this->expectException(RangeException::class);
+        ParagonIE_Sodium_Core_HSalsa20::hsalsa20(str_repeat("\0", 15), str_repeat("\0", 32));
+    }
+
+    public function testShortKey(): void
+    {
+        $this->expectException(RangeException::class);
+        ParagonIE_Sodium_Core_HSalsa20::hsalsa20(str_repeat("\0", 16), str_repeat("\0", 31));
+    }
+
     /**
      * @throws Exception
      */

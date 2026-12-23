@@ -41,18 +41,20 @@ abstract class ParagonIE_Sodium_Core_HSalsa20 extends ParagonIE_Sodium_Core_Sals
             $x10 = self::load_4(self::substr($c, 8, 4));
             $x15 = self::load_4(self::substr($c, 12, 4));
         }
-        $x1  = self::load_4(self::substr($k, 0, 4));
-        $x2  = self::load_4(self::substr($k, 4, 4));
-        $x3  = self::load_4(self::substr($k, 8, 4));
-        $x4  = self::load_4(self::substr($k, 12, 4));
-        $x11 = self::load_4(self::substr($k, 16, 4));
-        $x12 = self::load_4(self::substr($k, 20, 4));
-        $x13 = self::load_4(self::substr($k, 24, 4));
-        $x14 = self::load_4(self::substr($k, 28, 4));
-        $x6  = self::load_4(self::substr($in, 0, 4));
-        $x7  = self::load_4(self::substr($in, 4, 4));
-        $x8  = self::load_4(self::substr($in, 8, 4));
-        $x9  = self::load_4(self::substr($in, 12, 4));
+        if (self::strlen($k) < 32) {
+            throw new RangeException('Key must be 32 bytes long');
+        }
+        if (self::strlen($in) < 16) {
+            throw new RangeException('Input must be at least 16 bytes long');
+        }
+        /** @var array<int, int> $words */
+        $words = unpack('V8', $k);
+        [, $x1, $x2, $x3, $x4, $x11, $x12, $x13, $x14] = $words;
+        unset($words);
+        /** @var array<int, int> $words */
+        $words = unpack('V4', $in);
+        [, $x6, $x7, $x8, $x9] = $words;
+        unset($words);
 
         for ($i = self::ROUNDS; $i > 0; $i -= 2) {
             $sum = ($x0 + $x12) & 0xffffffff;

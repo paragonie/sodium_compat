@@ -43,18 +43,27 @@ abstract class ParagonIE_Sodium_Core_Salsa20 extends ParagonIE_Sodium_Core_Util
             $j10 = $x10 = self::load_4(self::substr($c, 8, 4));
             $j15 = $x15 = self::load_4(self::substr($c, 12, 4));
         }
-        $j1  = $x1  = self::load_4(self::substr($k, 0, 4));
-        $j2  = $x2  = self::load_4(self::substr($k, 4, 4));
-        $j3  = $x3  = self::load_4(self::substr($k, 8, 4));
-        $j4  = $x4  = self::load_4(self::substr($k, 12, 4));
-        $j6  = $x6  = self::load_4(self::substr($in, 0, 4));
-        $j7  = $x7  = self::load_4(self::substr($in, 4, 4));
-        $j8  = $x8  = self::load_4(self::substr($in, 8, 4));
-        $j9  = $x9  = self::load_4(self::substr($in, 12, 4));
-        $j11 = $x11 = self::load_4(self::substr($k, 16, 4));
-        $j12 = $x12 = self::load_4(self::substr($k, 20, 4));
-        $j13 = $x13 = self::load_4(self::substr($k, 24, 4));
-        $j14 = $x14 = self::load_4(self::substr($k, 28, 4));
+        if (self::strlen($in) < 16) {
+            throw new RangeException('Input must be at least 16 bytes long');
+        }
+        /** @var array<int, int> $words */
+        $words = unpack('V8', $k);
+        $j1 = $x1 = $words[1];
+        $j2 = $x2 = $words[2];
+        $j3 = $x3 = $words[3];
+        $j4 = $x4 = $words[4];
+        $j11 = $x11 = $words[5];
+        $j12 = $x12 = $words[6];
+        $j13 = $x13 = $words[7];
+        $j14 = $x14 = $words[8];
+        unset($words);
+        /** @var array<int, int> $words */
+        $words = unpack('V4', $in);
+        $j6 = $x6 = $words[1];
+        $j7 = $x7 = $words[2];
+        $j8 = $x8 = $words[3];
+        $j9 = $x9 = $words[4];
+        unset($words);
 
         for ($i = self::ROUNDS; $i > 0; $i -= 2) {
             $sum = ($x0 + $x12) & 0xffffffff;
@@ -229,7 +238,7 @@ abstract class ParagonIE_Sodium_Core_Salsa20 extends ParagonIE_Sodium_Core_Util
         do {
             $block = self::core_salsa20($nonce . pack('V2', $low, $high), $kcopy);
             // String XOR stops at the end of the final partial block.
-            $c .= $block ^ self::substr($m, $offset, 64);
+            $c .= $block ^ substr($m, $offset, 64);
             $low = ($low + 1) & 0xffffffff;
             $high = ($high + (int) ($low === 0)) & 0xffffffff;
             $offset += 64;

@@ -147,6 +147,12 @@ class Salsa20Test extends TestCase
         );
     }
 
+    public function testShortCoreInput(): void
+    {
+        $this->expectException(RangeException::class);
+        ParagonIE_Sodium_Core_Salsa20::core_salsa20(str_repeat("\0", 15), str_repeat("\0", 32));
+    }
+
     public function testEmpty(): void
     {
         $key = random_bytes(32);
