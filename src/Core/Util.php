@@ -72,7 +72,20 @@ abstract class ParagonIE_Sodium_Core_Util
     ): string {
         $hex = '';
         $len = self::strlen($binaryString);
-        for ($i = 0; $i < $len; $i += 2) {
+        for ($i = 0; $i + 4 <= $len; $i += 4) {
+            // Spread the four input bytes into separate 16-bit lanes.
+            /** @var int $w */
+            $w = unpack('V', $binaryString, $i)[1];
+            $w = ($w | ($w << 16)) & 0x0000ffff0000ffff;
+            $w = ($w | ($w << 8)) & 0x00ff00ff00ff00ff;
+            $nibbles = (($w >> 4) & 0x0f0f0f0f0f0f0f0f) | (($w & 0x000f000f000f000f) << 8);
+            // Adding six sets bit 4 for each nibble in the range 10..15.
+            $letters = ($nibbles + 0x0606060606060606) & 0x1010101010101010;
+            $ascii = $nibbles + 0x3030303030303030
+                + ((($letters << 2) - ($letters >> 4)) & 0x2727272727272727);
+            $hex .= pack('P', $ascii);
+        }
+        for (; $i < $len; $i += 2) {
             $hasPair = $i + 1 < $len;
             /** @var int $word */
             $word = unpack($hasPair ? 'v' : 'C', $binaryString, $i)[1];
