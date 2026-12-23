@@ -3694,39 +3694,7 @@ class ParagonIE_Sodium_Compat
         }
 
         $xpadded_len = $unpadded_len + $xpadlen;
-        $padded = str_repeat("\0", $xpadded_len - 1);
-        if ($unpadded_len > 0) {
-            $st = 1;
-            $i = 0;
-            $k = $unpadded_len;
-            for ($j = 0; $j <= $xpadded_len; ++$j) {
-                $i = (int) $i;
-                /** @psalm-suppress RedundantCast */
-                $k = (int) $k;
-                if ($j >= $unpadded_len) {
-                    $padded[$j] = "\0";
-                } else {
-                    $padded[$j] = $unpadded[$j];
-                }
-                $k -= $st;
-                $st = (~(
-                            (
-                                (
-                                    ($k >> 48)
-                                        |
-                                    ($k >> 32)
-                                        |
-                                    ($k >> 16)
-                                        |
-                                    $k
-                                ) - 1
-                            ) >> 16
-                        )
-                    ) & 1;
-                $i += $st;
-            }
-        }
-
+        $padded = str_pad($unpadded, $xpadded_len + 1, "\0");
         $mask = 0;
         $tail = $xpadded_len;
         for ($i = 0; $i < $blockSize; ++$i) {

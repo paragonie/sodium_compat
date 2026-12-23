@@ -85,6 +85,20 @@ class CompatTest extends TestCase
         }
     }
 
+    public function testPadBinaryBlockBoundaries(): void
+    {
+        foreach ([1, 7, 32] as $blockSize) {
+            foreach ([0, $blockSize - 1, $blockSize, $blockSize + 1] as $length) {
+                $message = substr(str_repeat("\x80\x00\xff", $blockSize), 0, $length);
+                $zeros = $blockSize - 1 - ($length % $blockSize);
+                $this->assertSame(
+                    $message . "\x80" . str_repeat("\x00", $zeros),
+                    ParagonIE_Sodium_Compat::pad($message, $blockSize)
+                );
+            }
+        }
+    }
+
     /**
      * @throws SodiumException
      */
