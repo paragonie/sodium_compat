@@ -3540,11 +3540,15 @@ class ParagonIE_Sodium_Compat
         }
         $c = 1;
         $copy = '';
-        for ($i = 0; $i < $len; ++$i) {
-            $c += ParagonIE_Sodium_Core_Util::chrToInt(
-                ParagonIE_Sodium_Core_Util::substr($var, $i, 1)
-            );
-            $copy .= ParagonIE_Sodium_Core_Util::intToChr($c);
+        // pack truncates to 32 bits. Carry the high bit into the next word.
+        for ($i = 0; $i + 4 <= $len; $i += 4) {
+            $c += unpack('V', $var, $i)[1];
+            $copy .= pack('V', $c);
+            $c >>= 32;
+        }
+        for (; $i < $len; ++$i) {
+            $c += unpack('C', $var, $i)[1];
+            $copy .= pack('C', $c);
             $c >>= 8;
         }
         $var = $copy;

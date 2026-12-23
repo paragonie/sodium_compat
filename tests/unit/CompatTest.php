@@ -46,6 +46,24 @@ class CompatTest extends TestCase
         $this->assertSame("00000000", ParagonIE_Sodium_Core_Util::bin2hex($string));
     }
 
+    public function testIncrementAcrossWords(): void
+    {
+        $cases = [
+            ['', ''],
+            ["\x7f", "\x80"],
+            ["\xff\x01", "\x00\x02"],
+            ["\xff\xff\xff", "\x00\x00\x00"],
+            ["\xff\xff\xff\x80", "\x00\x00\x00\x81"],
+        ];
+        foreach ([4, 8, 24] as $length) {
+            foreach ($cases as [$tail, $expected]) {
+                $counter = str_repeat("\xff", $length) . $tail;
+                ParagonIE_Sodium_Compat::increment($counter);
+                $this->assertSame(str_repeat("\x00", $length) . $expected, $counter);
+            }
+        }
+    }
+
     /**
      * @throws SodiumException
      * @throws Exception
