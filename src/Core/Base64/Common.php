@@ -51,8 +51,33 @@ abstract class ParagonIE_Sodium_Core_Base64_Common
         $urlSafe = static::class === ParagonIE_Sodium_Core_Base64_UrlSafe::class;
         $firstSymbol = $original ? 0x0f : 0x0d;
         $secondSymbol = $original ? 3 : 49;
-        // Main loop (no padding):
-        for ($i = 0; $i + 3 <= $srcLen; $i += 3) {
+        $i = 0;
+        if ($original || $urlSafe) {
+            $firstMask = $firstSymbol * 0x0101010101010101;
+            $secondMask = $secondSymbol * 0x0101010101010101;
+            for (; $i + 8 <= $srcLen; $i += 6) {
+                // Read eight bytes, but consume only the top six. The next iteration
+                // or the original three-byte loop handles the two lookahead bytes.
+                /** @var int $w */
+                $w = unpack('J', $src, $i)[1];
+                $sextets = (($w >> 58) & 63) | (($w >> 44) & 0x3f00)
+                    | (($w >> 30) & 0x3f0000) | (($w >> 16) & 0x3f000000)
+                    | (($w >> 2) & 0x3f00000000) | (($w << 12) & 0x3f0000000000)
+                    | (($w << 26) & 0x3f000000000000) | (($w << 40) & 0x3f00000000000000);
+                // Bit 6 prevents borrows across lanes without setting the sign bit.
+                $biased = $sextets | 0x4040404040404040;
+                $above25 = ($biased - 0x1a1a1a1a1a1a1a1a) & 0x4040404040404040;
+                $above51 = ($biased - 0x3434343434343434) & 0x4040404040404040;
+                $above61 = ($biased - 0x3e3e3e3e3e3e3e3e) & 0x4040404040404040;
+                $above62 = ($biased - 0x3f3f3f3f3f3f3f3f) & 0x4040404040404040;
+                // For values >= 52, clear bit 6 and subtract 11 for a total of 75.
+                $ascii = ($biased ^ $above51) - (($above51 - ($above51 >> 6)) & 0x0b0b0b0b0b0b0b0b)
+                    + 0x0101010101010101 + (($above25 - ($above25 >> 6)) & 0x0606060606060606)
+                    - (($above61 - ($above61 >> 6)) & $firstMask) + (($above62 - ($above62 >> 6)) & $secondMask);
+                $dest .= pack('P', $ascii);
+            }
+        }
+        for (; $i + 3 <= $srcLen; $i += 3) {
             /** @var array<int, int> $chunk */
             $chunk = unpack('C3', $src, $i);
             $b0 = $chunk[1];

@@ -29,6 +29,26 @@ class Base64Test extends TestCase
 
     /**
      * @dataProvider variants
+     */
+    #[DataProvider("variants")]
+    public function testPackedGroupsAndTails(int $variant): void
+    {
+        $bytes = pack('C*', ...range(0, 255));
+        foreach ([7, 8, 9, 12, 13, 14, 15, 16, 17, 256] as $length) {
+            $input = substr("\xfb\xff\xff\xfb\xff\xff" . $bytes, 0, $length);
+            $expected = base64_encode($input);
+            if ($variant & 4) {
+                $expected = strtr($expected, '+/', '-_');
+            }
+            if ($variant & 2) {
+                $expected = rtrim($expected, '=');
+            }
+            $this->assertSame($expected, ParagonIE_Sodium_Compat::bin2base64($input, $variant));
+        }
+    }
+
+    /**
+     * @dataProvider variants
      * @throws SodiumException
      */
     #[DataProvider("variants")]
