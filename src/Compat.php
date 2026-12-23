@@ -3779,7 +3779,7 @@ class ParagonIE_Sodium_Compat
         $found = 0;
         for ($i = 0; $i < $blockSize; ++$i) {
             # c = tail[-i];
-            $c = ParagonIE_Sodium_Core_Util::chrToInt($padded[$tail - $i]);
+            $c = unpack('C', $padded, $tail - $i)[1];
 
             # is_barrier =
             #     (( (acc - 1U) & (pad_len - 1U) & ((c ^ 0x80) - 1U) ) >> 8) & 1U;
