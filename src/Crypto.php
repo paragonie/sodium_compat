@@ -880,6 +880,18 @@ abstract class ParagonIE_Sodium_Crypto
     {
         // This ensures that ParagonIE_Sodium_Core_BLAKE2b::$iv is initialized
         ParagonIE_Sodium_Core_BLAKE2b::pseudoConstructor();
+        // A serialized context has 96 bytes of state, a 256-byte buffer,
+        // an eight-byte length and 24 bytes for last_node and padding.
+        $length = strlen($message);
+        if (strlen($ctx) === 384 && $length <= 256) {
+            /** @var int $used */
+            $used = unpack('P', $ctx, 352)[1];
+            // BLAKE2b::update compresses only when the input exceeds the free space.
+            if ($used >= 0 && $used <= 256 - $length && substr($ctx, 360) === str_repeat("\0", 24)) {
+                $ctx = substr_replace($ctx, $message, 96 + $used, $length);
+                return substr_replace($ctx, pack('P', $used + $length), 352, 8);
+            }
+        }
         $context = ParagonIE_Sodium_Core_BLAKE2b::stringToContext($ctx);
         self::generichashUpdateChunks($context, $message);
         return ParagonIE_Sodium_Core_BLAKE2b::contextToString($context);

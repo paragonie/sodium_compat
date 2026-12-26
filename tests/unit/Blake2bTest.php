@@ -272,6 +272,27 @@ class Blake2bTest extends TestCase
         }
     }
 
+    public function testBufferedUpdateBoundaries(): void
+    {
+        foreach (['', str_repeat("\xff", 32)] as $key) {
+            $state = ParagonIE_Sodium_Compat::crypto_generichash_init($key);
+            $reference = ParagonIE_Sodium_Core_BLAKE2b::stringToContext($state);
+            $message = '';
+            foreach ([127, 1, 0, 128, 0, 1, 127, 1, 257] as $length) {
+                $chunk = str_repeat("\x80", $length);
+                $message .= $chunk;
+                ParagonIE_Sodium_Compat::crypto_generichash_update($state, $chunk);
+                $bytes = ParagonIE_Sodium_Core_BLAKE2b::stringToSplFixedArray($chunk);
+                ParagonIE_Sodium_Core_BLAKE2b::update($reference, $bytes, $length);
+                $this->assertSame(ParagonIE_Sodium_Core_BLAKE2b::contextToString($reference), $state);
+            }
+            $this->assertSame(
+                ParagonIE_Sodium_Compat::crypto_generichash($message, $key),
+                ParagonIE_Sodium_Compat::crypto_generichash_final($state)
+            );
+        }
+    }
+
     /**
      * @throws SodiumException
      */
