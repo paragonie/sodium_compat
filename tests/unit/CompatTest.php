@@ -559,4 +559,14 @@ class CompatTest extends TestCase
         $this->expectException(SodiumException::class);
         ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key(32, -1, 'testtest', $ikm);
     }
+
+    public function testUnpadEveryBarrierOffset(): void
+    {
+        $prefix = str_repeat("\xff", 16);
+        for ($i = 0; $i < 16; ++$i) {
+            $message = $prefix . str_repeat("\x80", $i);
+            $padded = $message . "\x80" . str_repeat("\x00", 15 - $i);
+            $this->assertSame($message, ParagonIE_Sodium_Compat::unpad($padded, 16));
+        }
+    }
 }
