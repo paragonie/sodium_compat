@@ -523,4 +523,18 @@ class UtilTest extends TestCase
         $this->assertSame(0, ParagonIE_Sodium_Compat::memcmp($a, $a));
         $this->assertNotEquals(0, ParagonIE_Sodium_Compat::memcmp($a, $b));
     }
+
+    public function testCompareWordBoundaries(): void
+    {
+        for ($length = 4; $length <= 12; ++$length) {
+            for ($i = 0; $i < $length; ++$i) {
+                $suffix = str_repeat("\xff", $length - $i - 1);
+                $left = str_repeat("\xff", $i) . "\x7f" . $suffix;
+                $right = str_repeat("\x00", $i) . "\x80" . $suffix;
+                $this->assertSame(-1, ParagonIE_Sodium_Core_Util::compare($left, $right));
+                $this->assertSame(1, ParagonIE_Sodium_Core_Util::compare($right, $left));
+                $this->assertSame(0, ParagonIE_Sodium_Core_Util::compare($left, $left));
+            }
+        }
+    }
 }

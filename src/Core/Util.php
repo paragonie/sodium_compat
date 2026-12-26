@@ -139,7 +139,17 @@ abstract class ParagonIE_Sodium_Core_Util
 
         $gt = 0;
         $eq = 1;
-        for ($i = $len; $i !== 0;) {
+        // Compare the most significant little-endian words first.
+        // A 32-bit difference fits in a signed 64-bit PHP integer.
+        $i = $len;
+        while ($i >= 4) {
+            $i -= 4;
+            $b = unpack('V', $right, $i)[1];
+            $a = unpack('V', $left, $i)[1];
+            $gt |= (($b - $a) >> 32) & $eq;
+            $eq &= (($b ^ $a) - 1) >> 32;
+        }
+        while ($i !== 0) {
             --$i;
             /** @var int $b */
             $b = unpack('C', $right[$i])[1];
