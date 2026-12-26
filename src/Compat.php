@@ -206,16 +206,20 @@ class ParagonIE_Sodium_Compat
         if ($val_len !== $addv_len) {
             throw new SodiumException('values must have the same length');
         }
-        $A = ParagonIE_Sodium_Core_Util::stringToIntArray($val);
-        $B = ParagonIE_Sodium_Core_Util::stringToIntArray($addv);
-
+        $out = '';
+        // Carry the high bit into the next little-endian word.
         $c = 0;
-        for ($i = 0; $i < $val_len; $i++) {
-            $c += ($A[$i] + $B[$i]);
-            $A[$i] = ($c & 0xff);
+        for ($i = 0; $i + 4 <= $val_len; $i += 4) {
+            $c += unpack('V', $val, $i)[1] + unpack('V', $addv, $i)[1];
+            $out .= pack('V', $c);
+            $c >>= 32;
+        }
+        for (; $i < $val_len; ++$i) {
+            $c += unpack('C', $val, $i)[1] + unpack('C', $addv, $i)[1];
+            $out .= pack('C', $c);
             $c >>= 8;
         }
-        $val = ParagonIE_Sodium_Core_Util::intArrayToString($A);
+        $val = $out;
     }
 
     /**
