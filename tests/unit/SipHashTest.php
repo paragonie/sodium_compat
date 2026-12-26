@@ -175,4 +175,21 @@ class SipHashTest extends TestCase
             )
         );
     }
+
+    public function testBlockAndLengthBoundaries(): void
+    {
+        $key = str_repeat("\x80", 16);
+        // Reference outputs from sodium_crypto_shorthash().
+        foreach ([
+            7 => '0775ab33e7dd0e7d',
+            8 => '3882134c64eee99b',
+            9 => '268c1a3a140130d2',
+            255 => 'bbf1b776c272d654',
+            256 => '422232a95591fa2a',
+            257 => '7f736646b06e18a9',
+        ] as $length => $expected) {
+            $message = str_repeat("\xff", $length);
+            $this->assertSame($expected, bin2hex(ParagonIE_Sodium_Compat::crypto_shorthash($message, $key)));
+        }
+    }
 }
