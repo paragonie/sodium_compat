@@ -637,13 +637,7 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
      */
     public static function SplFixedArrayToString(SplFixedArray $a): string
     {
-        /**
-         * @var array<int, int|string> $arr
-         */
-        $arr = $a->toArray();
-        $c = $a->count();
-        array_unshift($arr, str_repeat('C', $c));
-        return (string) (call_user_func_array('pack', $arr));
+        return pack('C*', ...$a->toArray());
     }
 
     /**
@@ -656,44 +650,15 @@ abstract class ParagonIE_Sodium_Core_BLAKE2b extends ParagonIE_Sodium_Core_Util
     public static function contextToString(SplFixedArray $ctx): string
     {
         $str = '';
-        /** @var array<int, array<int, int>> $ctxA */
-        $ctxA = $ctx[0]->toArray();
-
-        # uint64_t h[8];
-        for ($i = 0; $i < 8; ++$i) {
-            $str .= self::store32_le($ctxA[$i][1]);
-            $str .= self::store32_le($ctxA[$i][0]);
+        // h[8], t[2] and f[2] store each word as [high, low].
+        foreach ([8, 2, 2] as $i => $count) {
+            $words = $ctx[$i];
+            for ($j = 0; $j < $count; ++$j) {
+                $str .= pack('V2', $words[$j][1], $words[$j][0]);
+            }
         }
-
-        # uint64_t t[2];
-        # uint64_t f[2];
-        for ($i = 1; $i < 3; ++$i) {
-            $ctxA = $ctx[$i]->toArray();
-            $str .= self::store32_le($ctxA[0][1]);
-            $str .= self::store32_le($ctxA[0][0]);
-            $str .= self::store32_le($ctxA[1][1]);
-            $str .= self::store32_le($ctxA[1][0]);
-        }
-
-        # uint8_t buf[2 * 128];
-        $str .= self::SplFixedArrayToString($ctx[3]);
-
-        /** @var int $ctx4 */
-        $ctx4 = (int) $ctx[4];
-
-        # size_t buflen;
-        $str .= implode('', [
-            self::intToChr($ctx4 & 0xff),
-            self::intToChr(($ctx4 >> 8) & 0xff),
-            self::intToChr(($ctx4 >> 16) & 0xff),
-            self::intToChr(($ctx4 >> 24) & 0xff),
-            self::intToChr(($ctx4 >> 32) & 0xff),
-            self::intToChr(($ctx4 >> 40) & 0xff),
-            self::intToChr(($ctx4 >> 48) & 0xff),
-            self::intToChr(($ctx4 >> 56) & 0xff)
-        ]);
-        # uint8_t last_node;
-        return $str . self::intToChr($ctx[5]) . str_repeat("\x00", 23);
+        // buf[256], buflen, last_node and the reserved bytes.
+        return $str . self::SplFixedArrayToString($ctx[3]) . pack('PCx23', $ctx[4], $ctx[5]);
     }
 
     /**
