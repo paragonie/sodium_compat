@@ -307,4 +307,14 @@ class Base64Test extends TestCase
         }
         $this->assertTrue($rejected);
     }
+
+    public function testIgnoreWrappedBase64(): void
+    {
+        $message = str_repeat("\x00\xfb\xff", 64) . "\x00";
+        $encoded = chunk_split(base64_encode($message), 76, "\r\n");
+        $this->assertSame(
+            $message,
+            ParagonIE_Sodium_Compat::base642bin("\r\n" . $encoded, SODIUM_BASE64_VARIANT_ORIGINAL, "\r\n")
+        );
+    }
 }

@@ -286,7 +286,7 @@ class ParagonIE_Sodium_Compat
         $filtered = '';
         $padding = 0;
         for ($i = 0; $i < $srcLen; ++$i) {
-            $byte = ParagonIE_Sodium_Core_Util::chrToInt($encoded[$i]);
+            $byte = unpack('C', $encoded, $i)[1];
             $skip = 0;
             for ($j = 0; $j < $ignoreLen; ++$j) {
                 //  (x - 1) >> 8 is -1 exactly when x is zero
@@ -294,7 +294,7 @@ class ParagonIE_Sodium_Compat
                 $skip |= $equal & ~($isAlphabet[$j] & ~$padding);
             }
             $padding |= ((($byte ^ 61) - 1) >> 8) & ~$skip;
-            $filtered .= ParagonIE_Sodium_Core_Util::substr($encoded, $i, 1 + $skip);
+            $filtered .= substr($encoded, $i, 1 + $skip);
         }
         return $filtered;
     }
