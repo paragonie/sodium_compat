@@ -100,6 +100,15 @@ class UtilTest extends TestCase
         );
     }
 
+    public function testBin2hexBytePositionsAndTails(): void
+    {
+        $bytes = pack('C*', ...range(0, 255));
+        for ($i = 0; $i < 4; ++$i) {
+            $input = str_repeat("\xff", $i) . $bytes;
+            $this->assertSame(bin2hex($input), ParagonIE_Sodium_Core_Util::bin2hex($input));
+        }
+    }
+
     /**
      * @throws Exception
      */
