@@ -478,6 +478,20 @@ class UtilTest extends TestCase
         $this->assertSame("\xff\xff\xff\xff", $a);
     }
 
+    public function testSubAcrossWordBoundaries(): void
+    {
+        for ($length = 4; $length <= 12; ++$length) {
+            $one = "\x01" . str_repeat("\x00", $length - 1);
+            $value = str_repeat("\x00", $length - 1) . "\x80";
+            ParagonIE_Sodium_Compat::sub($value, $one);
+            $this->assertSame(str_repeat("\xff", $length - 1) . "\x7f", $value);
+
+            $value = str_repeat("\x00", $length);
+            ParagonIE_Sodium_Compat::sub($value, $one);
+            $this->assertSame(str_repeat("\xff", $length), $value);
+        }
+    }
+
     /**
      * @throws SodiumException
      */
